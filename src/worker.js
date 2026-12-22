@@ -352,6 +352,10 @@ export default {
         try {
           const current = await loadPetsFromKv(env.LEOPOLD_DB);
           const existed = current.some((p) => p && sanitizePetId(p.id) === petId);
+          const next = current.filter((p) => p && sanitizePetId(p.id) !== petId);
+
+          await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
+
           const keysToDelete = new Set([
             getWeightKvKey(petId),
             `weights:${petId}`,
