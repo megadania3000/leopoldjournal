@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Витрати — Концепт</title>
+  <title>Витрати — Щоденник улюбленця</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,25 +16,22 @@
   <main class="max-w-md mx-auto px-4 py-6 sm:py-8 space-y-4">
 
     <div class="flex items-center justify-between">
-      <a href="/pet.html?id=leopold" class="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 px-2 py-1.5 -ml-2 rounded-xl hover:bg-stone-200/60 transition">
+      <a id="back-to-pet-link" href="/pet.html?id=leopold" class="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 px-2 py-1.5 -ml-2 rounded-xl hover:bg-stone-200/60 transition">
         <span>←</span><span>До профілю</span>
       </a>
-      <span class="text-xs font-medium text-sky-900 bg-sky-100 border border-sky-200/70 px-2.5 py-1 rounded-full">💸 Витрати · Концепт</span>
+      <span class="text-xs font-medium text-sky-900 bg-sky-100 border border-sky-200/70 px-2.5 py-1 rounded-full">💸 Витрати</span>
     </div>
 
     <!-- Шапка + перемикач періоду -->
     <header class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/80 space-y-3">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <img
-            src="/avatars/leopold.png?v=1"
-            onerror="this.onerror=null;this.src='https://placehold.co/120x120/e0f2fe/075985?text=%F0%9F%90%BE';"
-            alt=""
-            class="w-12 h-12 rounded-2xl object-cover bg-amber-100 border border-stone-200/80 shrink-0"
-          />
+          <div id="pet-avatar" class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl overflow-hidden border border-stone-200/80 shrink-0" aria-hidden="true">
+            <img id="pet-photo" src="/avatars/leopold.png?v=1" alt="" class="w-full h-full object-cover" />
+          </div>
           <div class="min-w-0">
-            <h1 class="text-lg font-bold text-stone-900 truncate">Леопольд</h1>
-            <p class="text-xs text-stone-500">Облік витрат</p>
+            <h1 id="pet-title" class="text-lg font-bold text-stone-900 truncate">Улюбленець</h1>
+            <p id="pet-subtitle" class="text-xs text-stone-500">Облік витрат</p>
           </div>
         </div>
         <div id="period-nav" class="flex items-center gap-1 bg-stone-100 rounded-2xl p-1 border border-stone-200/70 shrink-0">
@@ -102,11 +99,14 @@
             class="min-w-0 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-xs text-stone-800 focus:border-sky-500 focus:bg-white focus:outline-none"
           />
         </div>
-        <button type="submit" class="w-full rounded-xl bg-sky-700 hover:bg-sky-800 text-white py-2.5 px-4 text-xs font-semibold transition">
+        <button id="save-expense-btn" type="submit" class="w-full rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white py-2.5 px-4 text-xs font-semibold transition">
           Додати витрату
         </button>
       </form>
     </section>
+
+    <!-- Банер статусу синхронізації -->
+    <div id="status-banner" class="hidden rounded-2xl px-3.5 py-2.5 text-xs font-medium border" role="status"></div>
 
     <!-- Кільцева діаграма + розбивка за категоріями -->
     <section class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/80 space-y-3">
@@ -142,8 +142,16 @@
 
   </main>
 
+  <script src="/shared.js"></script>
   <script>
-    // Категорії та візуальні токени
+    const Shared = window.PetShared || {};
+    const nameToSlug = Shared.nameToSlug || ((v) => String(v || 'leopold').toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'leopold');
+    const KEYS = Shared.KEYS || {
+      customPets: 'custom_pets_v1',
+      petsCache: 'pets_index_cache_v1',
+      selectedPet: 'selected_pet_id'
+    };
+
     const CATS = {
       food: { label: '🥣 Корм', stroke: '#f59e0b', pill: 'bg-amber-100 text-amber-800' },
       litter: { label: '🪣 Наповнювач', stroke: '#78716c', pill: 'bg-stone-100 text-stone-700' },
@@ -156,25 +164,62 @@
       'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
     ];
 
-    let scope = 'month'; // 'month' | 'year' | 'all'
-    let selectedMonth = null; // 'YYYY-MM'
-    let selectedYear = null;  // 'YYYY'
-    let activeCat = null;
+    const params = new URLSearchParams(window.location.search);
+    const rawId = params.get('id') || localStorage.getItem(KEYS.selectedPet) || 'leopold';
+    const petId = nameToSlug(rawId) || 'leopold';
+    try { localStorage.setItem(KEYS.selectedPet, petId); } catch {}
 
-    // Початкові демо-записи (можна додавати нові за будь-яку дату)
-    let expenses = [
-      { id: '1', cat: 'food', amount: 1180, note: 'Сухий корм 2 кг', date: '2026-12-04' },
-      { id: '2', cat: 'litter', amount: 420, note: 'Бентоніт', date: '2026-12-11' },
-      { id: '3', cat: 'vet', amount: 750, note: 'Огляд та краплі', date: '2026-12-18' },
-      { id: '4', cat: 'food', amount: 1050, note: 'Сухий корм + паучі', date: '2026-11-09' },
-      { id: '5', cat: 'toys', amount: 260, note: 'Вудка з пером', date: '2026-11-22' },
-      { id: '6', cat: 'food', amount: 940, note: 'Корм', date: '2025-12-15' },
-      { id: '7', cat: 'vet', amount: 1200, note: 'Щеплення', date: '2025-12-03' }
+    const STORAGE_KEY = `${petId}_expenses_records_v1`;
+    const DIRTY_KEY = `${STORAGE_KEY}_dirty`;
+    const SEEDED_KEY = `${STORAGE_KEY}_seeded_v1`;
+
+    const backLink = document.getElementById('back-to-pet-link');
+    if (backLink) backLink.href = `/pet.html?id=${encodeURIComponent(petId)}`;
+
+    const petPhoto = document.getElementById('pet-photo');
+    petPhoto.src = `/avatars/${petId}.png?v=1`;
+    petPhoto.onerror = () => {
+      document.getElementById('pet-avatar').textContent = petId === 'bruno' ? '🐶' : '🐱';
+    };
+
+    function applyPetName(name) {
+      const cleanName = String(name || '').trim() || (petId === 'bruno' ? 'Бруно' : petId === 'leopold' ? 'Леопольд' : petId);
+      document.getElementById('pet-title').textContent = cleanName;
+      document.title = `${cleanName} — Витрати`;
+    }
+    applyPetName(petId);
+
+    const DEFAULT_DEMO_EXPENSES = [
+      { id: 'demo-1', cat: 'food', amount: 1180, currency: 'UAH', note: 'Сухий корм 2 кг', date: '2026-12-04' },
+      { id: 'demo-2', cat: 'litter', amount: 420, currency: 'UAH', note: 'Бентоніт', date: '2026-12-11' },
+      { id: 'demo-3', cat: 'vet', amount: 750, currency: 'UAH', note: 'Огляд та краплі', date: '2026-12-18' }
     ];
+
+    let scope = 'month';
+    let selectedMonth = null;
+    let selectedYear = null;
+    let activeCat = null;
+    let expenses = [];
+    let syncInFlight = false;
+    let localVersion = 0;
+    let statusTimer = null;
 
     const dateInput = document.getElementById('exp-date');
     const todayIso = new Date().toISOString().slice(0, 10);
     dateInput.value = todayIso;
+
+    function showStatus(text, type = 'success') {
+      const el = document.getElementById('status-banner');
+      clearTimeout(statusTimer);
+      el.textContent = text;
+      el.className = `rounded-2xl px-3.5 py-2.5 text-xs font-medium border ${
+        type === 'error'
+          ? 'bg-red-50 text-red-700 border-red-200'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      }`;
+      el.classList.remove('hidden');
+      statusTimer = setTimeout(() => el.classList.add('hidden'), 4000);
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -183,6 +228,117 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function cleanExpenses(list) {
+      return (Array.isArray(list) ? list : [])
+        .filter((item) => item && typeof item === 'object')
+        .map((item) => {
+          const amount = Number(typeof item.amount === 'string' ? item.amount.replace(',', '.') : item.amount);
+          const date = String(item.date || '').trim();
+          if (!Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+          return {
+            id: item.id ? String(item.id) : `${date}_${amount.toFixed(2)}_${item.cat || 'toys'}`,
+            cat: Object.prototype.hasOwnProperty.call(CATS, item.cat) ? item.cat : 'toys',
+            amount: Math.round(amount * 100) / 100,
+            currency: 'UAH',
+            note: String(item.note || '').trim(),
+            date
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.date.localeCompare(a.date));
+    }
+
+    function readLocalExpenses() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw === null) return null;
+        return cleanExpenses(JSON.parse(raw));
+      } catch {
+        return null;
+      }
+    }
+
+    function writeLocalExpenses(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        localStorage.setItem(SEEDED_KEY, '1');
+      } catch {}
+    }
+
+    async function pushExpensesToCloud(records) {
+      const startVersion = localVersion;
+      try { localStorage.setItem(DIRTY_KEY, '1'); } catch {}
+      syncInFlight = true;
+      try {
+        const res = await fetch(`/api/expenses?pet=${encodeURIComponent(petId)}&_ts=${Date.now()}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(records)
+        });
+        if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
+        const data = await res.json().catch(() => null);
+        if (!data || data.ok === false) return { ok: false, reason: data?.error || 'bad_payload' };
+        if (localVersion === startVersion) {
+          try { localStorage.removeItem(DIRTY_KEY); } catch {}
+        }
+        return { ok: true, count: data.count ?? records.length };
+      } catch {
+        return { ok: false, reason: 'network' };
+      } finally {
+        syncInFlight = false;
+      }
+    }
+
+    async function saveExpenses(nextList, successMessage = '') {
+      const cleaned = cleanExpenses(nextList);
+      expenses = cleaned;
+      localVersion += 1;
+      writeLocalExpenses(cleaned);
+      render();
+
+      const res = await pushExpensesToCloud(cleaned);
+      if (!res.ok) {
+        showStatus(`Збережено локально; хмара не підтвердила (${res.reason}).`, 'error');
+        return false;
+      }
+      if (successMessage) {
+        showStatus(`${successMessage} · KV: ${res.count}`, 'success');
+      }
+      return true;
+    }
+
+    async function syncFromCloud() {
+      if (syncInFlight) return;
+      const startVersion = localVersion;
+
+      if (localStorage.getItem(DIRTY_KEY)) {
+        const pushed = await pushExpensesToCloud(expenses);
+        if (pushed.ok) showStatus('Локальні зміни витрат синхронізовано з KV.', 'success');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/expenses?pet=${encodeURIComponent(petId)}&_ts=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const remote = await res.json();
+        if (!Array.isArray(remote) || localStorage.getItem(DIRTY_KEY) || syncInFlight || localVersion !== startVersion) {
+          return;
+        }
+
+        const cleanedRemote = cleanExpenses(remote);
+        const alreadySeeded = Boolean(localStorage.getItem(SEEDED_KEY));
+        if (cleanedRemote.length === 0 && !alreadySeeded && expenses.length > 0) {
+          writeLocalExpenses(expenses);
+          await pushExpensesToCloud(expenses);
+          return;
+        }
+
+        expenses = cleanedRemote;
+        writeLocalExpenses(cleanedRemote);
+        render();
+      } catch {}
     }
 
     function formatMoney(n) {
@@ -405,9 +561,9 @@
             <button type="button" class="del-exp text-stone-400 hover:text-red-600 text-xs px-1.5 py-1 rounded-lg" aria-label="Видалити витрату">✕</button>
           </div>
         `;
-        li.querySelector('.del-exp').addEventListener('click', () => {
-          expenses = expenses.filter((item) => item.id !== e.id);
-          render();
+        li.querySelector('.del-exp').addEventListener('click', async () => {
+          const updated = expenses.filter((item) => item.id !== e.id);
+          await saveExpenses(updated, 'Витрату видалено.');
         });
         list.appendChild(li);
       });
@@ -452,28 +608,64 @@
       render();
     });
 
-    document.getElementById('expense-form').addEventListener('submit', (e) => {
+    document.getElementById('expense-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = document.getElementById('save-expense-btn');
+      if (btn.disabled) return;
+
       const amount = parseFloat(String(document.getElementById('exp-amount').value).replace(',', '.'));
       const date = dateInput.value || todayIso;
       if (!Number.isFinite(amount) || amount <= 0) return;
 
-      expenses.unshift({
-        id: String(Date.now()),
-        cat: document.getElementById('exp-cat').value,
-        amount,
-        note: document.getElementById('exp-note').value.trim(),
-        date
-      });
+      btn.disabled = true;
+      try {
+        const newItem = {
+          id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()),
+          cat: document.getElementById('exp-cat').value,
+          amount: Math.round(amount * 100) / 100,
+          currency: 'UAH',
+          note: document.getElementById('exp-note').value.trim(),
+          date
+        };
 
-      selectedMonth = date.slice(0, 7);
-      selectedYear = date.slice(0, 4);
-      document.getElementById('exp-amount').value = '';
-      document.getElementById('exp-note').value = '';
-      render();
+        selectedMonth = date.slice(0, 7);
+        selectedYear = date.slice(0, 4);
+        document.getElementById('exp-amount').value = '';
+        document.getElementById('exp-note').value = '';
+
+        await saveExpenses([newItem, ...expenses], 'Витрату збережено.');
+      } finally {
+        btn.disabled = false;
+      }
     });
 
+    const localData = readLocalExpenses();
+    const seededBefore = Boolean(localStorage.getItem(SEEDED_KEY));
+    expenses = localData !== null ? localData : (seededBefore ? [] : DEFAULT_DEMO_EXPENSES);
     render();
+    syncFromCloud();
+
+    window.addEventListener('pageshow', () => {
+      const fresh = readLocalExpenses();
+      if (fresh !== null) expenses = fresh;
+      render();
+      syncFromCloud();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        syncFromCloud();
+      }
+    });
+
+    fetch('/api/pets', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        const found = list.find((p) => nameToSlug(p?.id) === petId);
+        if (found?.name) applyPetName(found.name);
+      })
+      .catch(() => {});
   </script>
 </body>
 </html>
