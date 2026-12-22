@@ -2,6 +2,8 @@
 // Обробляє:
 // - /api/pets (GET, POST, DELETE) у Cloudflare KV LEOPOLD_DB за ключем pets:index
 // - /api/weights (GET, POST) у Cloudflare KV LEOPOLD_DB за ключами weights / weights:<pet>
+// - /api/backup (GET) — повний дамп профілів і записів ваги з KV в одному JSON
+// - /api/reset-all (POST) — повне очищення всіх ключів у KV через list() + пагінацію
 // - усі інші запити віддає як статику з ./public через env.ASSETS.
 
 const PETS_KV_KEY = 'pets:index';
@@ -34,26 +36,166 @@ async function loadPetsFromKv(kv) {
   }
 }
 
-async function computeIntegrityChecksum(records) {
-  const canonical = JSON.stringify(records);
-  const bytes = new TextEncoder().encode(canonical);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 16);
+/**
+ * Збирає абсолютно всі ключі в просторі імен KV з урахуванням пагінації по cursor.
+ */
+async function listAllKvKeys(kv) {
+  const names = [];
+  let cursor = undefined;
+
+  while (true) {
+    const page = await kv.list(cursor ? { cursor } : undefined);
+    const keys = Array.isArray(page?.keys) ? page.keys : [];
+    for (const entry of keys) {
+      if (entry && typeof entry.name === 'string' && entry.name.length > 0) {
+        names.push(entry.name);
+      }
+    }
+    if (!page || page.list_complete || !page.cursor) {
+      break;
+    }
+    cursor = page.cursor;
+  }
+
+  return names;
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/pets') {
-      const headers = {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'Pragma': 'no-cache'
+    const apiHeaders = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Pragma': 'no-cache'
+    };
+
+    if (url.pathname === '/api/backup') {
+      if (!env.LEOPOLD_DB) {
+        return new Response(
+          JSON.stringify({ error: 'Не привʼязано базу LEOPOLD_DB' }),
+          { status: 500, headers: apiHeaders }
+        );
+      }
+
+      if (request.method !== 'GET') {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+
+      const pets = await loadPetsFromKv(env.LEOPOLD_DB);
+      const allKeys = await listAllKvKeys(env.LEOPOLD_DB);
+      const keySet = new Set([PETS_KV_KEY, 'weights', 'weights:leopold', ...allKeys]);
+      pets.forEach((pet) => {
+        const id = sanitizePetId(pet?.id);
+        if (id) keySet.add(getWeightKvKey(id));
+      });
+
+      const kvDump = {};
+      const weights = {};
+      for (const key of keySet) {
+        const raw = await env.LEOPOLD_DB.get(key);
+        if (raw !== null) {
+          let parsedValue = raw;
+          try {
+            parsedValue = JSON.parse(raw);
+          } catch {
+            parsedValue = raw;
+          }
+          kvDump[key] = parsedValue;
+          if (key === 'weights' || key.startsWith('weights:')) {
+            weights[key] = parsedValue;
+          }
+        }
+      }
+
+      const dump = {
+        exportedAt: new Date().toISOString(),
+        keys: {
+          petsKey: PETS_KV_KEY,
+          allKeys: Object.keys(kvDump),
+          weightKeys: Object.keys(weights)
+        },
+        pets,
+        weights,
+        kv: kvDump
       };
+
+      return new Response(JSON.stringify(dump, null, 2), {
+        status: 200,
+        headers: {
+          ...apiHeaders,
+          'Content-Disposition': `attachment; filename="leopold-journal-backup-${new Date().toISOString().slice(0, 10)}.json"`
+        }
+      });
+    }
+
+    if (url.pathname === '/api/reset-all') {
+      if (!env.LEOPOLD_DB) {
+        return new Response(
+          JSON.stringify({ error: 'Не привʼязано базу LEOPOLD_DB' }),
+          { status: 500, headers: apiHeaders }
+        );
+      }
+
+      if (request.method !== 'POST') {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+
+      try {
+        // Збираємо всі ключі в KV (включно зі старими/тестовими), а не лише з pets:index.
+        const pets = await loadPetsFromKv(env.LEOPOLD_DB);
+        const seedKeys = [PETS_KV_KEY, 'weights', 'weights:leopold'];
+        pets.forEach((pet) => {
+          const id = sanitizePetId(pet?.id);
+          if (id) seedKeys.push(getWeightKvKey(id));
+        });
+
+        const deletedKeysSet = new Set();
+        let remainingKeys = [];
+
+        // До 3 проходів очищення + контрольне читання, щоб вичистити ключі навіть при затримці лістингу.
+        for (let pass = 0; pass < 3; pass += 1) {
+          const listedKeys = await listAllKvKeys(env.LEOPOLD_DB);
+          const keysToDelete = new Set([...seedKeys, ...listedKeys]);
+
+          if (keysToDelete.size === 0) {
+            remainingKeys = [];
+            break;
+          }
+
+          const batch = Array.from(keysToDelete);
+          await Promise.all(batch.map((key) => env.LEOPOLD_DB.delete(key)));
+          batch.forEach((key) => deletedKeysSet.add(key));
+
+          remainingKeys = await listAllKvKeys(env.LEOPOLD_DB);
+          if (remainingKeys.length === 0) {
+            break;
+          }
+
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+
+        const deletedKeys = Array.from(deletedKeysSet);
+
+        return new Response(
+          JSON.stringify({
+            ok: remainingKeys.length === 0,
+            deletedCount: deletedKeys.length,
+            deletedKeys,
+            remainingKeys
+          }),
+          { status: remainingKeys.length === 0 ? 200 : 500, headers: apiHeaders }
+        );
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ error: 'Помилка очищення KV', details: String(err?.message || err) }),
+          { status: 500, headers: apiHeaders }
+        );
+      }
+    }
+
+    if (url.pathname === '/api/pets') {
+      const headers = apiHeaders;
 
       if (!env.LEOPOLD_DB) {
         return new Response(
@@ -151,11 +293,7 @@ export default {
     }
 
     if (url.pathname === '/api/weights') {
-      const headers = {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'Pragma': 'no-cache'
-      };
+      const headers = apiHeaders;
 
       if (!env.LEOPOLD_DB) {
         return new Response(
