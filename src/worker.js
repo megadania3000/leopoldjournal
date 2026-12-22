@@ -16,12 +16,16 @@ export default {
       }
 
       if (request.method === 'GET') {
-        const data = await env.LEOPOLD_DB.get('weights');
+        const petId = (url.searchParams.get('pet') || 'leopold').toLowerCase();
+        const kvKey = petId === 'leopold' ? 'weights' : `weights:${petId}`;
+        const data = await env.LEOPOLD_DB.get(kvKey);
         return new Response(data || '[]', { headers });
       }
 
       if (request.method === 'POST') {
         try {
+          const petId = (url.searchParams.get('pet') || 'leopold').toLowerCase();
+          const kvKey = petId === 'leopold' ? 'weights' : `weights:${petId}`;
           const body = await request.json();
           if (!Array.isArray(body)) {
             return new Response(
@@ -29,9 +33,9 @@ export default {
               { status: 400, headers }
             );
           }
-          await env.LEOPOLD_DB.put('weights', JSON.stringify(body));
+          await env.LEOPOLD_DB.put(kvKey, JSON.stringify(body));
           return new Response(
-            JSON.stringify({ ok: true, count: body.length }),
+            JSON.stringify({ ok: true, pet: petId, count: body.length }),
             { headers }
           );
         } catch {
