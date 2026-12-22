@@ -358,15 +358,18 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(records)
         });
-        if (!res.ok) return false;
+        if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
         const data = await res.json().catch(() => null);
-        if (data && data.ok === false) return false;
+        if (!data || data.ok === false) return { ok: false, reason: 'bad_payload' };
+        if (typeof data.count === 'number' && data.count !== records.length) {
+          return { ok: false, reason: `count_mismatch:${data.count}/${records.length}` };
+        }
         try {
           localStorage.removeItem(DIRTY_KEY);
         } catch {}
-        return true;
+        return { ok: true, count: data.count ?? records.length };
       } catch {
-        return false;
+        return { ok: false, reason: 'network' };
       } finally {
         syncInFlight = false;
       }
@@ -383,12 +386,13 @@
         return true;
       }
 
-      const ok = await pushRecordsToCloud(records);
-      if (ok) {
-        if (successMessage) showStatus(successMessage, 'success');
+      const result = await pushRecordsToCloud(records);
+      if (result.ok) {
+        const suffix = typeof result.count === 'number' ? ` (хмара: ${result.count})` : '';
+        if (successMessage) showStatus(`${successMessage}${suffix}`, 'success');
         return true;
       }
-      showStatus('Збережено локально; хмара наразі недоступна.', 'error');
+      showStatus(`Збережено локально; не вдалося підтвердити запис у хмарі (${result.reason}).`, 'error');
       return false;
     }
 

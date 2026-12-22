@@ -119,8 +119,6 @@ export default {
             useCloudApi: true
           };
 
-          // Не видаляємо історію ваги при створенні/перестворенні профілю,
-          // щоб не втратити дані у KV при випадковому повторному додаванні.
           const next = current.filter((p) => p && sanitizePetId(p.id) !== cleanId);
           next.push(normalizedPet);
 
@@ -190,25 +188,45 @@ export default {
       }
 
       if (request.method === 'POST') {
+        let body;
         try {
-          const petId = sanitizePetId(url.searchParams.get('pet')) || 'leopold';
-          const kvKey = getWeightKvKey(petId);
-          const body = await request.json();
-          if (!Array.isArray(body)) {
-            return new Response(
-              JSON.stringify({ error: 'Очікувався масив записів' }),
-              { status: 400, headers }
-            );
-          }
-          await env.LEOPOLD_DB.put(kvKey, JSON.stringify(body));
-          return new Response(
-            JSON.stringify({ ok: true, pet: petId, count: body.length }),
-            { headers }
-          );
+          body = await request.json();
         } catch {
           return new Response(
             JSON.stringify({ error: 'Невалідний JSON' }),
             { status: 400, headers }
+          );
+        }
+
+        if (!Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ error: 'Очікувався масив записів' }),
+            { status: 400, headers }
+          );
+        }
+
+        const petId = sanitizePetId(url.searchParams.get('pet')) || 'leopold';
+        const kvKey = getWeightKvKey(petId);
+
+        try {
+          await env.LEOPOLD_DB.put(kvKey, JSON.stringify(body));
+          const savedRaw = await env.LEOPOLD_DB.get(kvKey);
+          const savedParsed = savedRaw ? JSON.parse(savedRaw) : [];
+          const verifiedCount = Array.isArray(savedParsed) ? savedParsed.length : -1;
+
+          return new Response(
+            JSON.stringify({
+              ok: verifiedCount === body.length,
+              pet: petId,
+              count: body.length,
+              verifiedCount
+            }),
+            { status: verifiedCount === body.length ? 200 : 500, headers }
+          );
+        } catch (err) {
+          return new Response(
+            JSON.stringify({ error: 'Помилка запису у KV', details: String(err?.message || err) }),
+            { status: 500, headers }
           );
         }
       }
