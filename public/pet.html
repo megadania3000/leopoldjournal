@@ -31,7 +31,7 @@
         <span>←</span>
         <span>Усі улюбленці</span>
       </a>
-      <span id="pet-switch-hint" class="text-xs text-stone-400">Класична версія</span>
+      <span id="pet-switch-hint" class="text-xs text-stone-400">Щоденник ваги</span>
     </div>
 
     <header class="flex items-center justify-between bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
@@ -166,6 +166,9 @@
 
   <script>
     const API_URL = '/api/weights';
+    const PETS_API_URL = '/api/pets';
+    const CUSTOM_PETS_KEY = 'custom_pets_v1';
+    const PETS_CACHE_KEY = 'pets_index_cache_v1';
 
     const PET_CONFIGS = {
       leopold: {
@@ -190,9 +193,47 @@
       }
     };
 
+    function readPetsFromStorage(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
-    const petId = params.get('id') || localStorage.getItem('selected_pet_id') || 'leopold';
-    const pet = PET_CONFIGS[petId] || PET_CONFIGS.leopold;
+    const petId = (params.get('id') || localStorage.getItem('selected_pet_id') || 'leopold').toLowerCase();
+
+    const cachedPets = [...readPetsFromStorage(PETS_CACHE_KEY), ...readPetsFromStorage(CUSTOM_PETS_KEY)];
+    const foundCached = cachedPets.find((p) => p && String(p.id).toLowerCase() === petId);
+
+    const pet = PET_CONFIGS[petId] || (foundCached && {
+      ...foundCached,
+      id: String(foundCached.id).toLowerCase(),
+      subtitle: `Щоденник ваги · ${foundCached.speciesLabel || (foundCached.species === 'dog' ? 'Пес' : 'Кіт')}`,
+      photo: foundCached.photo || `/avatars/${String(foundCached.id).toLowerCase()}.png?v=1`,
+      fallbackPhoto: foundCached.species === 'dog'
+        ? 'https://placehold.co/240x240/e0f2fe/075985?text=🐶'
+        : '/apple-touch-icon.png?v=1',
+      storageKey: foundCached.storageKey || `${String(foundCached.id).toLowerCase()}_weight_records_v1`,
+      useCloudApi: foundCached.useCloudApi !== false
+    });
+
+    if (!pet) {
+      fetch(PETS_API_URL, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .then((list) => {
+          if (!Array.isArray(list) || !list.some((p) => p && String(p.id).toLowerCase() === petId)) {
+            throw new Error();
+          }
+          localStorage.setItem(PETS_CACHE_KEY, JSON.stringify(list));
+          location.reload();
+        })
+        .catch(() => location.replace('/'));
+      throw new Error('Завантаження профілю');
+    }
 
     document.title = `${pet.name} — Щоденник ваги`;
     document.getElementById('pet-title').textContent = pet.name;
@@ -212,6 +253,7 @@
     petPhoto.src = pet.photo;
 
     const STORAGE_KEY = pet.storageKey;
+    const DIRTY_KEY = `${STORAGE_KEY}_dirty`;
 
     const weightForm = document.getElementById('weight-form');
     const weightInput = document.getElementById('weight-input');
@@ -251,7 +293,7 @@
 
     function formatDateTime(isoString) {
       const d = new Date(isoString);
-      if (Number.isNaN(d.getTime())) return isoString;
+      if (Number.isNaN(d.getTime())) return '—';
       return d.toLocaleString('uk-UA', {
         day: '2-digit',
         month: '2-digit',
@@ -263,6 +305,7 @@
 
     function formatShortDate(isoString) {
       const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return '—';
       const day = String(d.getDate()).padStart(2, '0');
       const month = String(d.getMonth() + 1).padStart(2, '0');
       return `${day}.${month}`;
@@ -297,25 +340,6 @@
       }
     }
 
-    async function syncFromCloud() {
-      if (!pet.useCloudApi) return;
-      try {
-        const res = await fetch(`${API_URL}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const remote = await res.json();
-        if (!Array.isArray(remote)) return;
-
-        const cleaned = remote
-          .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
-          .sort((a, b) => new Date(b.date) - new Date(a.date));
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-        renderHistory(cleaned);
-      } catch (err) {
-        console.warn('Офлайн-режим або API ще не підключено:', err);
-      }
-    }
-
     function saveRecords(records) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
@@ -325,13 +349,50 @@
       }
 
       if (pet.useCloudApi) {
+        try {
+          localStorage.setItem(DIRTY_KEY, '1');
+        } catch {}
+
         fetch(`${API_URL}?pet=${encodeURIComponent(pet.id)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(records)
-        }).catch((err) => {
-          console.warn('Не вдалося синхронізувати з хмарою:', err);
-        });
+        })
+          .then((res) => {
+            if (res.ok) {
+              try {
+                localStorage.removeItem(DIRTY_KEY);
+              } catch {}
+            }
+          })
+          .catch((err) => {
+            console.warn('Не вдалося синхронізувати з хмарою:', err);
+          });
+      }
+    }
+
+    async function syncFromCloud() {
+      if (!pet.useCloudApi) return;
+      if (localStorage.getItem(DIRTY_KEY)) {
+        saveRecords(loadRecords());
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_URL}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const remote = await res.json();
+        if (!Array.isArray(remote)) return;
+        if (localStorage.getItem(DIRTY_KEY)) return;
+
+        const cleaned = remote
+          .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+          .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+        renderHistory(cleaned);
+      } catch (err) {
+        console.warn('Офлайн-режим або API ще не підключено:', err);
       }
     }
 
@@ -679,6 +740,25 @@
 
     renderHistory(loadRecords());
     syncFromCloud();
+
+    if (!PET_CONFIGS[petId]) {
+      fetch(PETS_API_URL, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((list) => {
+          if (!Array.isArray(list)) return;
+          try {
+            localStorage.setItem(PETS_CACHE_KEY, JSON.stringify(list));
+          } catch {}
+          const remotePet = list.find((p) => p && String(p.id).toLowerCase() === petId);
+          if (remotePet) {
+            document.title = `${remotePet.name} — Щоденник ваги`;
+            document.getElementById('pet-title').textContent = remotePet.name;
+            document.getElementById('pet-subtitle').textContent =
+              `Щоденник ваги · ${remotePet.speciesLabel || (remotePet.species === 'dog' ? 'Пес' : 'Кіт')}`;
+          }
+        })
+        .catch(() => {});
+    }
   </script>
 </body>
 </html>
