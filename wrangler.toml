@@ -8,4 +8,4 @@ binding = "ASSETS"
 
 [[kv_namespaces]]
 binding = "LEOPOLD_DB"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "LEOPOLD_DB"
