@@ -6,35 +6,6 @@
 
 const PETS_KV_KEY = 'pets:index';
 
-const DEFAULT_PETS = [
-  {
-    id: 'leopold',
-    name: 'Леопольд',
-    species: 'cat',
-    speciesLabel: 'Кіт',
-    breed: 'Домашній кіт',
-    photo: '/avatars/leopold.png?v=1',
-    emoji: '🐱',
-    birthDate: '2022-05-14',
-    adoptedDate: '2022-08-03',
-    storageKey: 'leopold_weight_records_v1',
-    useCloudApi: true
-  },
-  {
-    id: 'bruno',
-    name: 'Бруно',
-    species: 'dog',
-    speciesLabel: 'Пес',
-    breed: 'Дворняжка-компаньйон',
-    photo: '/avatars/bruno.png?v=1',
-    emoji: '🐶',
-    birthDate: '2023-10-02',
-    adoptedDate: '2024-01-20',
-    storageKey: 'bruno_weight_records_v1',
-    useCloudApi: true
-  }
-];
-
 function sanitizePetId(rawId) {
   return String(rawId || '')
     .toLowerCase()
@@ -51,14 +22,13 @@ function getWeightKvKey(petId) {
 async function loadPetsFromKv(kv) {
   const raw = await kv.get(PETS_KV_KEY);
   if (!raw) {
-    await kv.put(PETS_KV_KEY, JSON.stringify(DEFAULT_PETS));
-    return DEFAULT_PETS;
+    return [];
   }
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_PETS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return DEFAULT_PETS;
+    return [];
   }
 }
 
@@ -69,7 +39,8 @@ export default {
     if (url.pathname === '/api/pets') {
       const headers = {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store'
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Pragma': 'no-cache'
       };
 
       if (!env.LEOPOLD_DB) {
@@ -170,7 +141,8 @@ export default {
     if (url.pathname === '/api/weights') {
       const headers = {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store'
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Pragma': 'no-cache'
       };
 
       if (!env.LEOPOLD_DB) {
@@ -210,18 +182,14 @@ export default {
 
         try {
           await env.LEOPOLD_DB.put(kvKey, JSON.stringify(body));
-          const savedRaw = await env.LEOPOLD_DB.get(kvKey);
-          const savedParsed = savedRaw ? JSON.parse(savedRaw) : [];
-          const verifiedCount = Array.isArray(savedParsed) ? savedParsed.length : -1;
-
           return new Response(
             JSON.stringify({
-              ok: verifiedCount === body.length,
+              ok: true,
               pet: petId,
-              count: body.length,
-              verifiedCount
+              key: kvKey,
+              count: body.length
             }),
-            { status: verifiedCount === body.length ? 200 : 500, headers }
+            { status: 200, headers }
           );
         } catch (err) {
           return new Response(

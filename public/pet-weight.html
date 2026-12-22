@@ -316,6 +316,7 @@
     let weightChartInstance = null;
     let statusTimer = null;
     let syncInFlight = false;
+    let localVersion = 0;
 
     function getRecordWord(n) {
       const mod10 = n % 10;
@@ -336,37 +337,45 @@
       statusBanner.classList.remove('hidden');
       statusTimer = setTimeout(() => {
         statusBanner.classList.add('hidden');
-      }, 3500);
+      }, 4500);
     }
 
-    function loadRecords() {
-      return readJsonArray(STORAGE_KEY)
+    function cleanRecords(list) {
+      return (Array.isArray(list) ? list : [])
         .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+        .map((item) => ({
+          id: item.id ? String(item.id) : `${new Date(item.date).getTime()}_${Number(item.weight).toFixed(2)}`,
+          weight: Math.round(Number(item.weight) * 100) / 100,
+          date: new Date(item.date).toISOString()
+        }))
         .sort((a, b) => new Date(b.date) - new Date(a.date));
     }
 
+    function loadRecords() {
+      return cleanRecords(readJsonArray(STORAGE_KEY));
+    }
+
     async function pushRecordsToCloud(records) {
-      if (!pet.useCloudApi) return true;
-      try {
-        localStorage.setItem(DIRTY_KEY, '1');
-      } catch {}
+      if (!pet.useCloudApi) return { ok: true, count: records.length };
+      const startVersion = localVersion;
+      try { localStorage.setItem(DIRTY_KEY, '1'); } catch {}
 
       syncInFlight = true;
       try {
-        const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, {
+        const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}&_ts=${Date.now()}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(records)
         });
         if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
         const data = await res.json().catch(() => null);
-        if (!data || data.ok === false) return { ok: false, reason: 'bad_payload' };
+        if (!data || data.ok === false) return { ok: false, reason: data?.error || 'bad_payload' };
         if (typeof data.count === 'number' && data.count !== records.length) {
           return { ok: false, reason: `count_mismatch:${data.count}/${records.length}` };
         }
-        try {
-          localStorage.removeItem(DIRTY_KEY);
-        } catch {}
+        if (localVersion === startVersion) {
+          try { localStorage.removeItem(DIRTY_KEY); } catch {}
+        }
         return { ok: true, count: data.count ?? records.length };
       } catch {
         return { ok: false, reason: 'network' };
@@ -376,7 +385,10 @@
     }
 
     async function saveRecords(records, successMessage = '') {
-      if (!writeJson(STORAGE_KEY, records)) {
+      const normalized = cleanRecords(records);
+      localVersion += 1;
+
+      if (!writeJson(STORAGE_KEY, normalized)) {
         showStatus('Не вдалося зберегти дані у памʼяті браузера.', 'error');
         return false;
       }
@@ -386,33 +398,42 @@
         return true;
       }
 
-      const result = await pushRecordsToCloud(records);
-      if (result.ok) {
-        const suffix = typeof result.count === 'number' ? ` (хмара: ${result.count})` : '';
-        if (successMessage) showStatus(`${successMessage}${suffix}`, 'success');
-        return true;
+      const result = await pushRecordsToCloud(normalized);
+      if (!result.ok) {
+        showStatus(`Збережено локально; хмара не підтвердила (${result.reason}, pet=${pet.id}).`, 'error');
+        return false;
       }
-      showStatus(`Збережено локально; не вдалося підтвердити запис у хмарі (${result.reason}).`, 'error');
-      return false;
+
+      const timeStr = new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (successMessage) {
+        showStatus(`${successMessage} · KV: ${result.count} (${pet.id}, ${timeStr})`, 'success');
+      }
+      return true;
     }
 
     async function syncFromCloud() {
       if (!pet.useCloudApi || syncInFlight) return;
+      const startVersion = localVersion;
+
       if (localStorage.getItem(DIRTY_KEY)) {
         await pushRecordsToCloud(loadRecords());
         return;
       }
 
       try {
-        const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' });
+        const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}&_ts=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const remote = await res.json();
-        if (!Array.isArray(remote) || localStorage.getItem(DIRTY_KEY) || syncInFlight) return;
+        if (!Array.isArray(remote) || localStorage.getItem(DIRTY_KEY) || syncInFlight || localVersion !== startVersion) {
+          return;
+        }
 
-        const cleaned = remote
-          .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
-          .sort((a, b) => new Date(b.date) - new Date(a.date));
-
+        const cleaned = cleanRecords(remote);
+        const current = loadRecords();
+        // Не затираємо локальний непустий список порожнім масивом при випадковому збої, якщо не було видалення
+        if (cleaned.length === 0 && current.length > 0 && localStorage.getItem(DIRTY_KEY)) {
+          return;
+        }
         writeJson(STORAGE_KEY, cleaned);
         renderHistory(cleaned);
       } catch {}
@@ -582,8 +603,8 @@
         `;
         deleteBtn.addEventListener('click', async () => {
           const updated = loadRecords().filter((r) => r.id !== record.id);
-          await saveRecords(updated, 'Запис видалено та синхронізовано.');
           renderHistory(updated);
+          await saveRecords(updated, 'Запис видалено та синхронізовано.');
         });
 
         li.appendChild(left);
@@ -620,10 +641,10 @@
         };
 
         records.unshift(newRecord);
-        records.sort((a, b) => new Date(b.date) - new Date(a.date));
-        renderHistory(records);
+        const sorted = cleanRecords(records);
+        renderHistory(sorted);
 
-        const ok = await saveRecords(records, `Збережено: ${newRecord.weight.toFixed(2)} кг.`);
+        const ok = await saveRecords(sorted, `Збережено: ${newRecord.weight.toFixed(2)} кг.`);
         if (ok) {
           weightInput.value = '';
           weightInput.focus();
@@ -695,10 +716,10 @@
             addedCount++;
           });
 
-          existing.sort((a, b) => new Date(b.date) - new Date(a.date));
-          renderHistory(existing);
+          const sorted = cleanRecords(existing);
+          renderHistory(sorted);
           await saveRecords(
-            existing,
+            sorted,
             addedCount > 0 ? `Імпортовано нових записів: ${addedCount}.` : 'Нових унікальних записів не знайдено.'
           );
         } catch {
@@ -710,6 +731,11 @@
 
     renderHistory(loadRecords());
     syncFromCloud();
+
+    window.addEventListener('pageshow', () => {
+      renderHistory(loadRecords());
+      syncFromCloud();
+    });
 
     fetch(API.pets, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
