@@ -313,6 +313,7 @@
 
     let weightChartInstance = null;
     let statusTimer = null;
+    let syncInFlight = false;
 
     function getRecordWord(n) {
       const mod10 = n % 10;
@@ -342,36 +343,55 @@
         .sort((a, b) => new Date(b.date) - new Date(a.date));
     }
 
-    function saveRecords(records) {
-      if (!writeJson(STORAGE_KEY, records)) {
-        showStatus('Не вдалося зберегти дані у памʼяті браузера.', 'error');
-      }
+    async function pushRecordsToCloud(records) {
+      if (!pet.useCloudApi) return true;
+      try {
+        localStorage.setItem(DIRTY_KEY, '1');
+      } catch {}
 
-      if (pet.useCloudApi) {
-        try {
-          localStorage.setItem(DIRTY_KEY, '1');
-        } catch {}
-
-        fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, {
+      syncInFlight = true;
+      try {
+        const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(records)
-        })
-          .then((res) => {
-            if (res.ok) {
-              try {
-                localStorage.removeItem(DIRTY_KEY);
-              } catch {}
-            }
-          })
-          .catch(() => {});
+        });
+        if (!res.ok) return false;
+        try {
+          localStorage.removeItem(DIRTY_KEY);
+        } catch {}
+        return true;
+      } catch {
+        return false;
+      } finally {
+        syncInFlight = false;
       }
     }
 
+    function saveRecords(records, successMessage = '') {
+      if (!writeJson(STORAGE_KEY, records)) {
+        showStatus('Не вдалося зберегти дані у памʼяті браузера.', 'error');
+        return;
+      }
+
+      if (!pet.useCloudApi) {
+        if (successMessage) showStatus(successMessage, 'success');
+        return;
+      }
+
+      pushRecordsToCloud(records).then((ok) => {
+        if (ok) {
+          if (successMessage) showStatus(successMessage, 'success');
+        } else {
+          showStatus('Збережено локально; хмара наразі недоступна.', 'error');
+        }
+      });
+    }
+
     async function syncFromCloud() {
-      if (!pet.useCloudApi) return;
+      if (!pet.useCloudApi || syncInFlight) return;
       if (localStorage.getItem(DIRTY_KEY)) {
-        saveRecords(loadRecords());
+        await pushRecordsToCloud(loadRecords());
         return;
       }
 
@@ -379,7 +399,7 @@
         const res = await fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' });
         if (!res.ok) return;
         const remote = await res.json();
-        if (!Array.isArray(remote) || localStorage.getItem(DIRTY_KEY)) return;
+        if (!Array.isArray(remote) || localStorage.getItem(DIRTY_KEY) || syncInFlight) return;
 
         const cleaned = remote
           .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
@@ -554,7 +574,7 @@
         `;
         deleteBtn.addEventListener('click', () => {
           const updated = loadRecords().filter((r) => r.id !== record.id);
-          saveRecords(updated);
+          saveRecords(updated, 'Запис видалено та синхронізовано.');
           renderHistory(updated);
         });
 
@@ -586,12 +606,11 @@
 
       records.unshift(newRecord);
       records.sort((a, b) => new Date(b.date) - new Date(a.date));
-      saveRecords(records);
+      saveRecords(records, `Збережено: ${newRecord.weight.toFixed(2)} кг.`);
       renderHistory(records);
 
       weightInput.value = '';
       weightInput.focus();
-      showStatus(`Збережено: ${newRecord.weight.toFixed(2)} кг.`, 'success');
     });
 
     exportBtn.addEventListener('click', () => {
@@ -656,13 +675,11 @@
           });
 
           existing.sort((a, b) => new Date(b.date) - new Date(a.date));
-          saveRecords(existing);
-          renderHistory(existing);
-
-          showStatus(
-            addedCount > 0 ? `Імпортовано нових записів: ${addedCount}.` : 'Нових унікальних записів не знайдено.',
-            addedCount > 0 ? 'success' : 'error'
+          saveRecords(
+            existing,
+            addedCount > 0 ? `Імпортовано нових записів: ${addedCount}.` : 'Нових унікальних записів не знайдено.'
           );
+          renderHistory(existing);
         } catch {
           showStatus('Помилка: файл має невалідний формат JSON.', 'error');
         }
