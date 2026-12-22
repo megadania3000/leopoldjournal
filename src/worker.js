@@ -6,6 +6,8 @@
 
 const PETS_KV_KEY = 'pets:index';
 
+import { saveAndVerifyWeightRecords } from './weight-integrity.js';
+
 function sanitizePetId(rawId) {
   return String(rawId || '')
     .toLowerCase()
@@ -30,6 +32,16 @@ async function loadPetsFromKv(kv) {
   } catch {
     return [];
   }
+}
+
+async function computeIntegrityChecksum(records) {
+  const canonical = JSON.stringify(records);
+  const bytes = new TextEncoder().encode(canonical);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16);
 }
 
 export default {
@@ -181,15 +193,21 @@ export default {
         const kvKey = getWeightKvKey(petId);
 
         try {
-          await env.LEOPOLD_DB.put(kvKey, JSON.stringify(body));
+          const verification = await saveAndVerifyWeightRecords(env.LEOPOLD_DB, kvKey, body);
+
           return new Response(
             JSON.stringify({
-              ok: true,
+              ok: verification.integrityOk,
               pet: petId,
               key: kvKey,
-              count: body.length
+              count: verification.count,
+              savedCount: verification.savedCount,
+              droppedInvalidCount: verification.droppedInvalidCount,
+              checksum: verification.checksum,
+              storedChecksum: verification.storedChecksum,
+              integrityOk: verification.integrityOk
             }),
-            { status: 200, headers }
+            { status: verification.integrityOk ? 200 : 500, headers }
           );
         } catch (err) {
           return new Response(
