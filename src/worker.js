@@ -184,11 +184,14 @@ export default {
         }
 
         const deletedKeys = Array.from(deletedKeysSet);
-        const ok = remainingKeys.length === 0 && deleteErrors.length === 0;
+        // Успіхом вважаємо відсутність помилок видалення; якщо KV ще не оновив list() через реплікацію, повертаємо warning.
+        const ok = deleteErrors.length === 0;
+        const replicationPending = ok && remainingKeys.length > 0;
 
         return new Response(
           JSON.stringify({
             ok,
+            replicationPending,
             deletedCount: deletedKeys.length,
             deletedKeys,
             remainingKeys,
@@ -255,12 +258,25 @@ export default {
             useCloudApi: true
           };
 
+          const existedBefore = current.some((p) => p && sanitizePetId(p.id) === cleanId);
           const next = current.filter((p) => p && sanitizePetId(p.id) !== cleanId);
           next.push(normalizedPet);
 
           await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
+
+          // Якщо профіль створюється заново (або явно запрошено resetHistory),
+          // гарантовано очищаємо стару історію ваги, щоб вона не «воскресала».
+          let historyReset = false;
+          if (!existedBefore || pet.resetHistory === true) {
+            await env.LEOPOLD_DB.delete(getWeightKvKey(cleanId));
+            if (cleanId === 'leopold') {
+              await env.LEOPOLD_DB.delete('weights:leopold');
+            }
+            historyReset = true;
+          }
+
           return new Response(
-            JSON.stringify({ ok: true, pet: normalizedPet, pets: next }),
+            JSON.stringify({ ok: true, pet: normalizedPet, pets: next, historyReset }),
             { headers }
           );
         } catch {
@@ -286,7 +302,16 @@ export default {
           const next = current.filter((p) => p && sanitizePetId(p.id) !== petId);
 
           await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
-          await env.LEOPOLD_DB.delete(getWeightKvKey(petId));
+
+          const keysToDelete = new Set([getWeightKvKey(petId), `weights:${petId}`]);
+          if (petId === 'leopold') {
+            keysToDelete.add('weights');
+            keysToDelete.add('weights:leopold');
+          }
+
+          for (const key of keysToDelete) {
+            await env.LEOPOLD_DB.delete(key);
+          }
 
           return new Response(
             JSON.stringify({ ok: true, deletedId: petId, existed, pets: next }),
