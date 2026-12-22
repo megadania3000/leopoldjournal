@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Мої улюбленці" />
+  <link rel="icon" type="image/png" href="/avatars/leopold.png?v=1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1" />
+  <title>Мої улюбленці — Щоденник</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen antialiased">
+  <main class="max-w-md mx-auto px-4 py-6 sm:py-8 space-y-5 fade-in">
+    <header class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-stone-900 tracking-tight">Мої улюбленці</h1>
+        <p class="text-sm text-stone-500 mt-0.5">Щоденник догляду, ваги та витрат</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="open-add-screen-btn"
+          type="button"
+          class="w-11 h-11 rounded-2xl bg-amber-600 text-white hover:bg-amber-700 active:scale-95 flex items-center justify-center text-2xl font-semibold shadow-sm transition"
+          title="Додати улюбленця"
+          aria-label="Додати улюбленця"
+        >
+          +
+        </button>
+        <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shadow-sm border border-amber-200/70" aria-hidden="true">
+          🐾
+        </div>
+      </div>
+    </header>
+
+    <div id="pets-grid" class="grid grid-cols-1 gap-4"></div>
+
+    <div id="notice-banner" class="hidden rounded-2xl px-4 py-3 text-xs font-medium bg-white border border-stone-200 text-stone-700 shadow-sm"></div>
+  </main>
+
+  <!-- Повноекранний шар додавання нового улюбленця -->
+  <div id="add-pet-screen" class="fixed inset-0 z-50 hidden flex-col bg-stone-100/95 backdrop-blur-md">
+    <div class="w-full max-w-md mx-auto flex-1 flex flex-col justify-between px-4 py-6 sm:py-8 overflow-y-auto fade-in">
+      <div class="space-y-5">
+        <div class="flex items-center justify-between bg-white rounded-2xl px-5 py-4 shadow-sm border border-stone-200/80">
+          <div>
+            <h2 class="text-xl font-bold text-stone-900">Новий улюбленець</h2>
+            <p class="text-xs text-stone-500">Заповни профіль для щоденника</p>
+          </div>
+          <button
+            id="close-add-screen-btn"
+            type="button"
+            class="w-10 h-10 rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900 transition text-lg"
+            aria-label="Закрити"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="add-pet-form" class="bg-white rounded-3xl p-5 shadow-sm border border-stone-200/80 space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <label for="pet-name" class="block text-xs font-semibold text-stone-600 mb-1.5">Імʼя</label>
+              <input
+                id="pet-name"
+                type="text"
+                required
+                placeholder="Наприклад, Леопольд"
+                class="w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div class="min-w-0">
+              <label for="pet-species" class="block text-xs font-semibold text-stone-600 mb-1.5">Вид</label>
+              <select
+                id="pet-species"
+                class="w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
+              >
+                <option value="cat">🐱 Кіт</option>
+                <option value="dog">🐶 Пес</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="pet-breed" class="block text-xs font-semibold text-stone-600 mb-1.5">Порода (необовʼязково)</label>
+            <input
+              id="pet-breed"
+              type="text"
+              placeholder="Наприклад, Домашній кіт"
+              class="w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div class="space-y-4">
+            <div class="min-w-0">
+              <label for="pet-birth" class="block text-xs font-semibold text-stone-600 mb-1.5">Дата народження</label>
+              <input
+                id="pet-birth"
+                type="date"
+                required
+                class="block w-full max-w-full min-w-0 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div class="min-w-0">
+              <label for="pet-adopted" class="block text-xs font-semibold text-stone-600 mb-1.5">Дата появи вдома</label>
+              <input
+                id="pet-adopted"
+                type="date"
+                required
+                class="block w-full max-w-full min-w-0 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-amber-50/80 border border-amber-200/70 p-3.5 text-xs text-amber-900">
+            Фото завантаж у GitHub як <code id="avatar-path-preview" class="font-mono font-semibold">public/avatars/pet.png</code>.
+          </div>
+
+          <div id="add-pet-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"></div>
+
+          <div class="flex items-center justify-end pt-2">
+            <button
+              type="submit"
+              class="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 shadow-sm transition"
+            >
+              Додати
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Маленьке вікно підтвердження видалення поверх екрана -->
+  <div id="delete-pet-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-stone-900/50 backdrop-blur-[2px] p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-stone-200 space-y-4 fade-in">
+      <div class="space-y-1.5">
+        <h2 class="text-lg font-bold text-stone-900">Видалити профіль?</h2>
+        <p id="delete-pet-text" class="text-sm text-stone-600">Цю дію не можна скасувати.</p>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button
+          id="cancel-delete-btn"
+          type="button"
+          class="rounded-xl px-4 py-2 text-sm font-medium text-stone-600 hover:bg-stone-100 transition"
+        >
+          Скасувати
+        </button>
+        <button
+          id="confirm-delete-btn"
+          type="button"
+          class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 transition"
+        >
+          Видалити
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared.js"></script>
+  <script>
+    const Shared = window.PetShared || {};
+    const API = Shared.API || { weights: '/api/weights', pets: '/api/pets' };
+    const KEYS = Shared.KEYS || {
+      customPets: 'custom_pets_v1',
+      petsCache: 'pets_index_cache_v1',
+      petsMigrated: 'pets_migrated_v1',
+      deletedPets: 'deleted_pets_v1',
+      selectedPet: 'selected_pet_id'
+    };
+
+    const nameToSlug = Shared.nameToSlug || ((v) => String(v || 'pet').toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'pet');
+    const escapeHtml = Shared.escapeHtml || ((v) => String(v ?? ''));
+    const readJson = Shared.readJson || ((k, fb = null) => {
+      try { const raw = localStorage.getItem(k); return raw === null ? fb : JSON.parse(raw); } catch { return fb; }
+    });
+    const readJsonArray = Shared.readJsonArray || ((k) => {
+      const p = readJson(k, []);
+      return Array.isArray(p) ? p : [];
+    });
+    const writeJson = Shared.writeJson || ((k, v) => {
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
+    });
+    const getStorageKey = Shared.getStorageKey || ((id) => `${nameToSlug(id)}_weight_records_v1`);
+    const getDirtyKey = Shared.getDirtyKey || ((id) => `${getStorageKey(id)}_dirty`);
+    const normalizePet = Shared.normalizePet || ((raw) => {
+      const id = nameToSlug(raw?.id || raw?.name || 'pet');
+      const isDog = raw?.species === 'dog';
+      const storageKey = raw?.storageKey || getStorageKey(id);
+      return {
+        id,
+        name: String(raw?.name || id).trim(),
+        species: isDog ? 'dog' : 'cat',
+        speciesLabel: raw?.speciesLabel || (isDog ? 'Пес' : 'Кіт'),
+        emoji: raw?.emoji || (isDog ? '🐶' : '🐱'),
+        breed: String(raw?.breed || (isDog ? 'Пес' : 'Кіт')).trim(),
+        photo: raw?.photo || `/avatars/${id}.png?v=1`,
+        fallbackPhoto: isDog ? 'https://placehold.co/240x240/e0f2fe/075985?text=🐶' : '/apple-touch-icon.png?v=1',
+        birthDate: String(raw?.birthDate || ''),
+        adoptedDate: String(raw?.adoptedDate || ''),
+        storageKey,
+        dirtyKey: raw?.dirtyKey || `${storageKey}_dirty`,
+        useCloudApi: raw?.useCloudApi !== false
+      };
+    });
+    const formatDateOnly = Shared.formatDateOnly || ((iso) => {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    });
+    const formatDuration = Shared.formatDuration || ((fromIso) => {
+      if (!fromIso) return '—';
+      const start = new Date(fromIso);
+      if (Number.isNaN(start.getTime())) return '—';
+      const now = new Date();
+      let years = now.getFullYear() - start.getFullYear();
+      let months = now.getMonth() - start.getMonth();
+      if (now.getDate() < start.getDate()) months--;
+      if (months < 0) { years--; months += 12; }
+      if (years <= 0 && months <= 0) return 'менше місяця';
+      const parts = [];
+      if (years > 0) parts.push(`${years} р.`);
+      if (months > 0) parts.push(`${months} міс.`);
+      return parts.join(' ');
+    });
+
+    const DEFAULT_PETS = [
+      normalizePet({
+        id: 'leopold',
+        name: 'Леопольд',
+        species: 'cat',
+        breed: 'Домашній кіт',
+        birthDate: '2022-05-14',
+        adoptedDate: '2022-08-03',
+        useCloudApi: true
+      }),
+      normalizePet({
+        id: 'bruno',
+        name: 'Бруно',
+        species: 'dog',
+        breed: 'Дворняжка-компаньйон',
+        birthDate: '2023-10-02',
+        adoptedDate: '2024-01-20',
+        useCloudApi: true
+      })
+    ];
+
+    function loadCachedPets() {
+      return readJsonArray(KEYS.petsCache).map(normalizePet);
+    }
+
+    function savePetsCache(list) {
+      const normalized = Array.isArray(list) ? list.map(normalizePet) : [];
+      writeJson(KEYS.petsCache, normalized);
+    }
+
+    function readDeletedPets() {
+      return readJsonArray(KEYS.deletedPets).map(nameToSlug);
+    }
+
+    function getAllPets() {
+      const deletedSet = new Set(readDeletedPets());
+      if (readJson(KEYS.petsCache, null) !== null) {
+        return loadCachedPets().filter((p) => !deletedSet.has(p.id));
+      }
+      const custom = readJsonArray(KEYS.customPets).map(normalizePet);
+      const map = new Map();
+      DEFAULT_PETS.forEach((p) => map.set(p.id, p));
+      custom.forEach((p) => map.set(p.id, p));
+      return Array.from(map.values()).filter((p) => !deletedSet.has(p.id));
+    }
+
+    function markPetDeleted(petId) {
+      const slug = nameToSlug(petId);
+      const current = readDeletedPets();
+      if (!current.includes(slug)) {
+        writeJson(KEYS.deletedPets, [...current, slug]);
+      }
+    }
+
+    function unmarkPetDeleted(petId) {
+      const slug = nameToSlug(petId);
+      writeJson(KEYS.deletedPets, readDeletedPets().filter((id) => id !== slug));
+    }
+
+    function clearPetLocalData(pet) {
+      if (!pet) return;
+      const storageKey = pet.storageKey || getStorageKey(pet.id);
+      try {
+        localStorage.removeItem(storageKey);
+        localStorage.removeItem(pet.dirtyKey || getDirtyKey(pet.id));
+      } catch {}
+    }
+
+    function loadLatestWeight(pet) {
+      const records = readJsonArray(pet.storageKey || getStorageKey(pet.id));
+      const sorted = records
+        .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+      return sorted.length ? `${Number(sorted[0].weight).toFixed(2)} кг` : '—';
+    }
+
+    function showNotice(text) {
+      const banner = document.getElementById('notice-banner');
+      banner.textContent = text;
+      banner.classList.remove('hidden');
+    }
+
+    let pendingDeletePet = null;
+    const deleteModal = document.getElementById('delete-pet-modal');
+    const deleteText = document.getElementById('delete-pet-text');
+
+    function openDeleteModal(pet) {
+      pendingDeletePet = pet;
+      deleteText.textContent =
+        `Видалити профіль «${pet.name}» та його історію з хмари? Цю дію не можна скасувати.`;
+      deleteModal.classList.remove('hidden');
+      deleteModal.classList.add('flex');
+    }
+
+    function closeDeleteModal() {
+      pendingDeletePet = null;
+      deleteModal.classList.add('hidden');
+      deleteModal.classList.remove('flex');
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('pets-grid');
+      grid.innerHTML = '';
+
+      getAllPets().forEach((pet) => {
+        const latestWeight = loadLatestWeight(pet);
+        const badgeClass = pet.species === 'cat'
+          ? 'bg-amber-100 text-amber-800'
+          : 'bg-sky-100 text-sky-800';
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-stone-200/80 hover:border-amber-300 hover:shadow-md transition';
+        card.innerHTML = `
+          <a href="/pet.html?id=${encodeURIComponent(pet.id)}" class="block group">
+            <div class="flex items-start gap-4">
+              <img
+                src="${escapeHtml(pet.photo)}"
+                alt="${escapeHtml(pet.name)}"
+                onerror="this.onerror=null;this.src='${escapeHtml(pet.fallbackPhoto)}';"
+                class="w-20 h-20 rounded-2xl object-cover shrink-0 border border-stone-200/80 bg-amber-50"
+              />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="text-xl font-bold text-stone-900 truncate">${escapeHtml(pet.name)}</h2>
+                  <span class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full ${badgeClass}">${escapeHtml(pet.emoji)} ${escapeHtml(pet.speciesLabel)}</span>
+                </div>
+                <p class="text-xs text-stone-500 mt-0.5">${escapeHtml(pet.breed)}</p>
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                  <div class="bg-stone-50 rounded-xl px-2.5 py-2 border border-stone-200/60">
+                    <div class="text-[10px] uppercase tracking-wide text-stone-400 font-semibold">Вік</div>
+                    <div class="text-xs font-bold text-stone-800 mt-0.5">${escapeHtml(formatDuration(pet.birthDate))}</div>
+                    <div class="text-[10px] text-stone-400">з ${escapeHtml(formatDateOnly(pet.birthDate))}</div>
+                  </div>
+                  <div class="bg-stone-50 rounded-xl px-2.5 py-2 border border-stone-200/60">
+                    <div class="text-[10px] uppercase tracking-wide text-stone-400 font-semibold">З нами</div>
+                    <div class="text-xs font-bold text-stone-800 mt-0.5">${escapeHtml(formatDuration(pet.adoptedDate))}</div>
+                    <div class="text-[10px] text-stone-400">з ${escapeHtml(formatDateOnly(pet.adoptedDate))}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </a>
+          <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs gap-2">
+            <span class="text-stone-500">Вага: <strong class="text-stone-800">${escapeHtml(latestWeight)}</strong></span>
+            <button
+              type="button"
+              class="delete-pet-btn w-9 h-9 rounded-xl bg-red-50 text-red-600 border border-red-200/70 hover:bg-red-600 hover:text-white active:scale-95 flex items-center justify-center transition"
+              title="Видалити профіль"
+              aria-label="Видалити профіль ${escapeHtml(pet.name)}"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+              </svg>
+            </button>
+          </div>
+        `;
+
+        const link = card.querySelector('a');
+        link.addEventListener('click', (e) => {
+          writeJson(KEYS.selectedPet, pet.id);
+          if (window.location.protocol === 'blob:' || window.location.protocol === 'file:') {
+            e.preventDefault();
+            showNotice(`Обрано: ${pet.name}. Внутрішня сторінка (/pet.html?id=${pet.id}) відкриється на сайті.`);
+          }
+        });
+
+        card.querySelector('.delete-pet-btn').addEventListener('click', () => openDeleteModal(pet));
+        grid.appendChild(card);
+      });
+    }
+
+    const addScreen = document.getElementById('add-pet-screen');
+    const openAddBtn = document.getElementById('open-add-screen-btn');
+    const closeAddBtn = document.getElementById('close-add-screen-btn');
+    const addForm = document.getElementById('add-pet-form');
+    const petNameInput = document.getElementById('pet-name');
+    const avatarPreview = document.getElementById('avatar-path-preview');
+    const addErrorEl = document.getElementById('add-pet-error');
+
+    function setAddError(message) {
+      if (!addErrorEl) return;
+      if (!message) {
+        addErrorEl.textContent = '';
+        addErrorEl.classList.add('hidden');
+      } else {
+        addErrorEl.textContent = message;
+        addErrorEl.classList.remove('hidden');
+      }
+    }
+
+    function updateAvatarPreview() {
+      avatarPreview.textContent = `public/avatars/${nameToSlug(petNameInput.value)}.png`;
+    }
+
+    openAddBtn.addEventListener('click', () => {
+      setAddError('');
+      addScreen.classList.remove('hidden');
+      addScreen.classList.add('flex');
+      updateAvatarPreview();
+    });
+
+    closeAddBtn.addEventListener('click', () => {
+      setAddError('');
+      addScreen.classList.add('hidden');
+      addScreen.classList.remove('flex');
+    });
+
+    petNameInput.addEventListener('input', updateAvatarPreview);
+
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setAddError('');
+
+      const name = petNameInput.value.trim();
+      const species = document.getElementById('pet-species').value;
+      const breedInput = document.getElementById('pet-breed').value.trim();
+      const birthDate = document.getElementById('pet-birth').value;
+      const adoptedDate = document.getElementById('pet-adopted').value;
+      if (!name || !birthDate || !adoptedDate) return;
+
+      const slug = nameToSlug(name);
+      if (getAllPets().some((p) => p.id === slug)) {
+        setAddError(`«${name}» вже існує.`);
+        return;
+      }
+
+      const newPet = normalizePet({
+        id: slug,
+        name,
+        species,
+        breed: breedInput,
+        birthDate,
+        adoptedDate,
+        useCloudApi: true
+      });
+
+      try {
+        const res = await fetch(API.pets, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newPet)
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (Array.isArray(data.pets)) {
+          savePetsCache(data.pets);
+        }
+        unmarkPetDeleted(slug);
+      } catch {
+        setAddError('Не вдалося додати: хмара недоступна.');
+        return;
+      }
+
+      renderGrid();
+      addForm.reset();
+      updateAvatarPreview();
+      addScreen.classList.add('hidden');
+      addScreen.classList.remove('flex');
+      showNotice(`Додано «${name}».`);
+    });
+
+    document.getElementById('cancel-delete-btn').addEventListener('click', closeDeleteModal);
+    document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
+      if (!pendingDeletePet) return;
+      const targetPet = pendingDeletePet;
+      const targetId = targetPet.id;
+      const targetName = targetPet.name;
+      const confirmBtn = document.getElementById('confirm-delete-btn');
+      confirmBtn.disabled = true;
+
+      try {
+        const res = await fetch(`${API.pets}?id=${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+        if (!res.ok && res.status !== 404) throw new Error();
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.pets)) {
+          savePetsCache(data.pets);
+        } else {
+          savePetsCache(getAllPets().filter((p) => p.id !== targetId));
+        }
+        markPetDeleted(targetId);
+        clearPetLocalData(targetPet);
+        closeDeleteModal();
+        renderGrid();
+        showNotice(`Профіль «${targetName}» видалено.`);
+      } catch {
+        closeDeleteModal();
+        showNotice('Не вдалося видалити: хмара недоступна.');
+      } finally {
+        confirmBtn.disabled = false;
+      }
+    });
+
+    deleteModal.addEventListener('click', (e) => {
+      if (e.target === deleteModal) closeDeleteModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!deleteModal.classList.contains('hidden')) {
+        closeDeleteModal();
+      } else if (!addScreen.classList.contains('hidden')) {
+        setAddError('');
+        addScreen.classList.add('hidden');
+        addScreen.classList.remove('flex');
+      }
+    });
+
+    async function migrateLocalPets(remote) {
+      if (Boolean(readJson(KEYS.petsMigrated, false))) return remote;
+      const deletedSet = new Set(readDeletedPets());
+      const missing = readJsonArray(KEYS.customPets)
+        .map(normalizePet)
+        .filter((p) => !deletedSet.has(p.id) && !remote.some((r) => r.id === p.id));
+      let current = remote;
+      for (const p of missing) {
+        const res = await fetch(API.pets, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(p)
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (Array.isArray(data.pets)) {
+          current = data.pets.map(normalizePet);
+        }
+      }
+      writeJson(KEYS.petsMigrated, true);
+      return current;
+    }
+
+    function syncWeightsForAllPets() {
+      const deletedSet = new Set(readDeletedPets());
+      getAllPets()
+        .filter((pet) => pet.useCloudApi && !deletedSet.has(pet.id))
+        .forEach((pet) => {
+          if (localStorage.getItem(pet.dirtyKey)) return;
+          fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((remote) => {
+              if (!Array.isArray(remote) || localStorage.getItem(pet.dirtyKey)) return;
+              const cleaned = remote
+                .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+                .sort((a, b) => new Date(b.date) - new Date(a.date));
+              writeJson(pet.storageKey, cleaned);
+              renderGrid();
+            })
+            .catch(() => {});
+        });
+    }
+
+    renderGrid();
+    syncWeightsForAllPets();
+
+    fetch(API.pets, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (remotePets) => {
+        if (!Array.isArray(remotePets)) return;
+        const normalizedRemote = remotePets.map(normalizePet);
+        const merged = await migrateLocalPets(normalizedRemote);
+        const deletedSet = new Set(readDeletedPets());
+        const filtered = merged.filter((p) => !deletedSet.has(p.id));
+        savePetsCache(filtered);
+        renderGrid();
+        syncWeightsForAllPets();
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

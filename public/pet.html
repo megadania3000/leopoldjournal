@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Профіль улюбленця" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23fef3c7'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='96'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1" />
+  <title>Профіль улюбленця</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen antialiased">
+  <main class="max-w-md mx-auto px-4 py-6 sm:py-8 space-y-5 fade-in">
+
+    <div class="flex items-center justify-between">
+      <a
+        href="/"
+        class="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 px-2 py-1.5 -ml-2 rounded-xl hover:bg-stone-200/60 transition"
+      >
+        <span>←</span>
+        <span>Усі улюбленці</span>
+      </a>
+      <span class="text-xs font-medium text-stone-400">Розділи профілю</span>
+    </div>
+
+    <header class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-stone-200/80 flex items-center gap-4">
+      <div id="pet-avatar" class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl overflow-hidden border border-stone-200/80 shrink-0" aria-hidden="true">
+        <img id="pet-photo" src="/avatars/leopold.png?v=1" alt="" class="w-full h-full object-cover" />
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <h1 id="pet-title" class="text-xl font-bold text-stone-900 truncate">Улюбленець</h1>
+          <span id="pet-species-badge" class="shrink-0 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold px-2.5 py-0.5">🐾</span>
+        </div>
+        <p id="pet-subtitle" class="text-xs text-stone-500 mt-1 truncate">Профіль щоденника</p>
+      </div>
+    </header>
+
+    <section id="tiles-grid" class="grid grid-cols-2 gap-3.5">
+      <a
+        id="tile-weight"
+        href="/pet-weight.html"
+        data-page="/pet-weight.html"
+        class="tile-link group bg-white rounded-3xl p-5 shadow-sm border border-stone-200/80 hover:border-amber-300 hover:shadow-md active:scale-[0.98] text-left flex flex-col justify-between min-h-[152px] transition"
+      >
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-2xl">⚖️</div>
+          <span class="text-stone-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition text-lg">→</span>
+        </div>
+        <div class="mt-4">
+          <div class="text-base font-bold text-stone-900">Вага</div>
+          <div id="tile-weight-value" class="text-xs font-semibold text-amber-700 mt-0.5">—</div>
+          <div class="text-[11px] text-stone-400 mt-0.5">Графік та історія</div>
+        </div>
+      </a>
+
+      <a
+        id="tile-feed"
+        href="/pet-feed.html"
+        data-page="/pet-feed.html"
+        class="tile-link group bg-white rounded-3xl p-5 shadow-sm border border-stone-200/80 hover:border-amber-300 hover:shadow-md active:scale-[0.98] text-left flex flex-col justify-between min-h-[152px] transition"
+      >
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-2xl">📰</div>
+          <span class="text-stone-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition text-lg">→</span>
+        </div>
+        <div class="mt-4">
+          <div class="text-base font-bold text-stone-900">Стрічка</div>
+          <div class="text-xs font-semibold text-stone-700 mt-0.5">Події</div>
+          <div class="text-[11px] text-stone-400 mt-0.5">Догляд та клініка</div>
+        </div>
+      </a>
+
+      <a
+        id="tile-expenses"
+        href="/pet-expenses.html"
+        data-page="/pet-expenses.html"
+        class="tile-link group bg-white rounded-3xl p-5 shadow-sm border border-stone-200/80 hover:border-amber-300 hover:shadow-md active:scale-[0.98] text-left flex flex-col justify-between min-h-[152px] transition"
+      >
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center text-2xl">💸</div>
+          <span class="text-stone-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition text-lg">→</span>
+        </div>
+        <div class="mt-4">
+          <div class="text-base font-bold text-stone-900">Витрати</div>
+          <div class="text-xs font-semibold text-stone-700 mt-0.5">Місяць</div>
+          <div class="text-[11px] text-stone-400 mt-0.5">Облік за категоріями</div>
+        </div>
+      </a>
+
+      <a
+        id="tile-notes"
+        href="/pet-notes.html"
+        data-page="/pet-notes.html"
+        class="tile-link group bg-white rounded-3xl p-5 shadow-sm border border-stone-200/80 hover:border-amber-300 hover:shadow-md active:scale-[0.98] text-left flex flex-col justify-between min-h-[152px] transition"
+      >
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-stone-200/80 text-stone-800 flex items-center justify-center text-2xl">📝</div>
+          <span class="text-stone-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition text-lg">→</span>
+        </div>
+        <div class="mt-4">
+          <div class="text-base font-bold text-stone-900">Нотатки</div>
+          <div class="text-xs font-semibold text-stone-700 mt-0.5">Памʼятки</div>
+          <div class="text-[11px] text-stone-400 mt-0.5">Звички та ліки</div>
+        </div>
+      </a>
+    </section>
+
+  </main>
+
+  <script src="/shared.js"></script>
+  <script>
+    const Shared = window.PetShared || {};
+    const API = Shared.API || { weights: '/api/weights', pets: '/api/pets' };
+    const KEYS = Shared.KEYS || {
+      customPets: 'custom_pets_v1',
+      petsCache: 'pets_index_cache_v1',
+      selectedPet: 'selected_pet_id'
+    };
+
+    const nameToSlug = Shared.nameToSlug || ((v) => String(v || 'pet').toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'pet');
+    const readJsonArray = Shared.readJsonArray || ((k) => {
+      try {
+        const raw = localStorage.getItem(k);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    });
+    const writeJson = Shared.writeJson || ((k, v) => {
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
+    });
+    const getStorageKey = Shared.getStorageKey || ((id) => `${nameToSlug(id)}_weight_records_v1`);
+    const normalizePet = Shared.normalizePet || ((raw) => {
+      const id = nameToSlug(raw?.id || raw?.name || 'pet');
+      const isDog = raw?.species === 'dog';
+      const storageKey = raw?.storageKey || getStorageKey(id);
+      return {
+        id,
+        name: String(raw?.name || id).trim(),
+        species: isDog ? 'dog' : 'cat',
+        speciesLabel: raw?.speciesLabel || (isDog ? 'Пес' : 'Кіт'),
+        emoji: raw?.emoji || (isDog ? '🐶' : '🐱'),
+        breed: String(raw?.breed || (isDog ? 'Пес' : 'Кіт')).trim(),
+        photo: raw?.photo || `/avatars/${id}.png?v=1`,
+        fallbackPhoto: isDog ? 'https://placehold.co/240x240/e0f2fe/075985?text=🐶' : '/apple-touch-icon.png?v=1',
+        storageKey,
+        useCloudApi: raw?.useCloudApi !== false
+      };
+    });
+
+    const DEFAULT_PETS = {
+      leopold: normalizePet({ id: 'leopold', name: 'Леопольд', species: 'cat', breed: 'Домашній кіт' }),
+      bruno: normalizePet({ id: 'bruno', name: 'Бруно', species: 'dog', breed: 'Дворняжка-компаньйон' })
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const rawId = params.get('id') || localStorage.getItem(KEYS.selectedPet) || 'leopold';
+    const petId = nameToSlug(rawId);
+
+    const cached = [...readJsonArray(KEYS.petsCache), ...readJsonArray(KEYS.customPets)].map(normalizePet);
+    const pet = DEFAULT_PETS[petId] || cached.find((p) => p.id === petId) || normalizePet({ id: petId, name: petId });
+
+    try { localStorage.setItem(KEYS.selectedPet, pet.id); } catch {}
+
+    function applyPetHeader(profile) {
+      const p = normalizePet(profile);
+      document.title = `${p.name} — Профіль`;
+      document.getElementById('pet-title').textContent = p.name;
+      document.getElementById('pet-subtitle').textContent = p.breed || 'Щоденник догляду';
+      document.getElementById('pet-species-badge').textContent = `${p.emoji} ${p.speciesLabel}`;
+
+      const avatar = document.getElementById('pet-avatar');
+      const photo = document.getElementById('pet-photo');
+      photo.alt = p.name;
+      photo.onerror = () => {
+        if (p.fallbackPhoto && !photo.dataset.fallbackUsed) {
+          photo.dataset.fallbackUsed = '1';
+          photo.src = p.fallbackPhoto;
+        } else {
+          avatar.textContent = p.emoji || '🐾';
+        }
+      };
+      delete photo.dataset.fallbackUsed;
+      photo.src = p.photo;
+    }
+
+    function updateTileLinks() {
+      const query = `?id=${encodeURIComponent(pet.id)}`;
+      document.querySelectorAll('.tile-link').forEach((link) => {
+        const basePage = link.dataset.page || link.getAttribute('href').split('?')[0];
+        link.href = `${basePage}${query}`;
+      });
+    }
+
+    function renderLatestWeight() {
+      const records = readJsonArray(pet.storageKey || getStorageKey(pet.id))
+        .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+      const el = document.getElementById('tile-weight-value');
+      el.textContent = records.length ? `${Number(records[0].weight).toFixed(2)} кг` : 'Немає записів';
+    }
+
+    applyPetHeader(pet);
+    updateTileLinks();
+    renderLatestWeight();
+
+    fetch(API.pets, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        const normalized = list.map(normalizePet);
+        writeJson(KEYS.petsCache, normalized);
+        const found = normalized.find((p) => p.id === pet.id);
+        if (found) applyPetHeader(found);
+      })
+      .catch(() => {});
+
+    if (pet.useCloudApi) {
+      fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((remote) => {
+          if (!Array.isArray(remote)) return;
+          const cleaned = remote
+            .filter((item) => item && Number.isFinite(Number(item.weight)) && item.date)
+            .sort((a, b) => new Date(b.date) - new Date(a.date));
+          writeJson(pet.storageKey || getStorageKey(pet.id), cleaned);
+          renderLatestWeight();
+        })
+        .catch(() => {});
+    }
+  </script>
+</body>
+</html>
