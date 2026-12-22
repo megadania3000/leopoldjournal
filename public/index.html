@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Мої улюбленці" />
-  <link rel="icon" type="image/png" href="/apple-touch-icon.png?v=1" />
+  <link rel="icon" type="image/png" href="/avatars/leopold.png?v=1" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1" />
   <title>Мої улюбленці — Щоденник</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -53,7 +53,7 @@
         species: 'cat',
         speciesLabel: 'Кіт',
         breed: 'Домашній кіт',
-        photo: '/apple-touch-icon.png?v=1',
+        photo: '/avatars/leopold.png?v=1',
         emoji: '🐱',
         birthDate: '2022-05-14',
         adoptedDate: '2022-08-03',
@@ -66,7 +66,7 @@
         species: 'dog',
         speciesLabel: 'Пес',
         breed: 'Дворняжка-компаньйон',
-        photo: 'https://placehold.co/240x240/e0f2fe/075985?text=Бруно',
+        photo: '/avatars/bruno.png?v=1',
         emoji: '🐶',
         birthDate: '2023-10-02',
         adoptedDate: '2024-01-20',
@@ -129,7 +129,7 @@
           ? 'bg-amber-100 text-amber-800'
           : 'bg-sky-100 text-sky-800';
         const fallback = pet.species === 'cat'
-          ? 'https://placehold.co/240x240/fef3c7/92400e?text=🐱'
+          ? '/apple-touch-icon.png?v=1'
           : 'https://placehold.co/240x240/e0f2fe/075985?text=🐶';
 
         const card = document.createElement('a');
@@ -173,10 +173,9 @@
           try {
             localStorage.setItem('selected_pet_id', pet.id);
           } catch {}
-          // Поки внутрішня сторінка /pet.html ще не готова, підказуємо замість 404 у прев'ю
           if (window.location.protocol === 'blob:' || window.location.protocol === 'file:') {
             e.preventDefault();
-            showNotice(`Обрано: ${pet.name}. Внутрішня сторінка (/pet.html?id=${pet.id}) буде додана наступним кроком.`);
+            showNotice(`Обрано: ${pet.name}. Внутрішня сторінка (/pet.html?id=${pet.id}) відкриється на сайті.`);
           }
         });
 
