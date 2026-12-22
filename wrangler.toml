@@ -1,4 +1,4 @@
-name = "leopoldjournal"
+me = "leopoldjournal"
 main = "src/worker.js"
 compatibility_date = "2026-12-22"
 
@@ -8,4 +8,4 @@ binding = "ASSETS"
 
 [[kv_namespaces]]
 binding = "LEOPOLD_DB"
-id = "LEOPOLD_DB"
+id = "4ab7369e8781449796594e139bdd16c7"
