@@ -142,7 +142,6 @@ export default {
       }
 
       try {
-        // Збираємо всі ключі в KV (включно зі старими/тестовими), а не лише з pets:index.
         const pets = await loadPetsFromKv(env.LEOPOLD_DB);
         const seedKeys = [PETS_KV_KEY, 'weights', 'weights:leopold'];
         pets.forEach((pet) => {
@@ -151,10 +150,10 @@ export default {
         });
 
         const deletedKeysSet = new Set();
+        const deleteErrors = [];
         let remainingKeys = [];
 
-        // До 3 проходів очищення + контрольне читання, щоб вичистити ключі навіть при затримці лістингу.
-        for (let pass = 0; pass < 3; pass += 1) {
+        for (let pass = 0; pass < 4; pass += 1) {
           const listedKeys = await listAllKvKeys(env.LEOPOLD_DB);
           const keysToDelete = new Set([...seedKeys, ...listedKeys]);
 
@@ -163,28 +162,40 @@ export default {
             break;
           }
 
-          const batch = Array.from(keysToDelete);
-          await Promise.all(batch.map((key) => env.LEOPOLD_DB.delete(key)));
-          batch.forEach((key) => deletedKeysSet.add(key));
+          for (const key of keysToDelete) {
+            try {
+              await env.LEOPOLD_DB.delete(key);
+              deletedKeysSet.add(key);
+            } catch (err) {
+              deleteErrors.push({ key, error: String(err?.message || err) });
+            }
+          }
 
+          await new Promise((resolve) => setTimeout(resolve, 250));
           remainingKeys = await listAllKvKeys(env.LEOPOLD_DB);
           if (remainingKeys.length === 0) {
             break;
           }
+        }
 
-          await new Promise((resolve) => setTimeout(resolve, 150));
+        const remainingValues = {};
+        for (const key of remainingKeys) {
+          remainingValues[key] = await env.LEOPOLD_DB.get(key);
         }
 
         const deletedKeys = Array.from(deletedKeysSet);
+        const ok = remainingKeys.length === 0 && deleteErrors.length === 0;
 
         return new Response(
           JSON.stringify({
-            ok: remainingKeys.length === 0,
+            ok,
             deletedCount: deletedKeys.length,
             deletedKeys,
-            remainingKeys
+            remainingKeys,
+            remainingValues,
+            deleteErrors
           }),
-          { status: remainingKeys.length === 0 ? 200 : 500, headers: apiHeaders }
+          { status: ok ? 200 : 500, headers: apiHeaders }
         );
       } catch (err) {
         return new Response(
