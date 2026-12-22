@@ -77,8 +77,9 @@
             class="flex-1 min-w-0 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-base text-stone-900 placeholder-stone-400 focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition"
           />
           <button
+            id="save-weight-btn"
             type="submit"
-            class="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-700 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-amber-500/40 transition"
+            class="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-amber-500/40 transition"
           >
             Зберегти
           </button>
@@ -295,6 +296,7 @@
 
     const weightForm = document.getElementById('weight-form');
     const weightInput = document.getElementById('weight-input');
+    const saveWeightBtn = document.getElementById('save-weight-btn');
     const historyList = document.getElementById('history-list');
     const emptyState = document.getElementById('empty-state');
     const recordsCount = document.getElementById('records-count');
@@ -357,6 +359,8 @@
           body: JSON.stringify(records)
         });
         if (!res.ok) return false;
+        const data = await res.json().catch(() => null);
+        if (data && data.ok === false) return false;
         try {
           localStorage.removeItem(DIRTY_KEY);
         } catch {}
@@ -368,24 +372,24 @@
       }
     }
 
-    function saveRecords(records, successMessage = '') {
+    async function saveRecords(records, successMessage = '') {
       if (!writeJson(STORAGE_KEY, records)) {
         showStatus('Не вдалося зберегти дані у памʼяті браузера.', 'error');
-        return;
+        return false;
       }
 
       if (!pet.useCloudApi) {
         if (successMessage) showStatus(successMessage, 'success');
-        return;
+        return true;
       }
 
-      pushRecordsToCloud(records).then((ok) => {
-        if (ok) {
-          if (successMessage) showStatus(successMessage, 'success');
-        } else {
-          showStatus('Збережено локально; хмара наразі недоступна.', 'error');
-        }
-      });
+      const ok = await pushRecordsToCloud(records);
+      if (ok) {
+        if (successMessage) showStatus(successMessage, 'success');
+        return true;
+      }
+      showStatus('Збережено локально; хмара наразі недоступна.', 'error');
+      return false;
     }
 
     async function syncFromCloud() {
@@ -572,9 +576,9 @@
             <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
           </svg>
         `;
-        deleteBtn.addEventListener('click', () => {
+        deleteBtn.addEventListener('click', async () => {
           const updated = loadRecords().filter((r) => r.id !== record.id);
-          saveRecords(updated, 'Запис видалено та синхронізовано.');
+          await saveRecords(updated, 'Запис видалено та синхронізовано.');
           renderHistory(updated);
         });
 
@@ -586,8 +590,10 @@
       renderChart(records);
     }
 
-    weightForm.addEventListener('submit', (e) => {
+    weightForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (saveWeightBtn.disabled) return;
+
       const rawValue = weightInput.value.replace(',', '.').trim();
       const weight = parseFloat(rawValue);
 
@@ -597,20 +603,31 @@
         return;
       }
 
-      const records = loadRecords();
-      const newRecord = {
-        id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now() + Math.random()),
-        weight: Math.round(weight * 100) / 100,
-        date: new Date().toISOString()
-      };
+      saveWeightBtn.disabled = true;
+      const prevBtnText = saveWeightBtn.textContent;
+      saveWeightBtn.textContent = '...';
 
-      records.unshift(newRecord);
-      records.sort((a, b) => new Date(b.date) - new Date(a.date));
-      saveRecords(records, `Збережено: ${newRecord.weight.toFixed(2)} кг.`);
-      renderHistory(records);
+      try {
+        const records = loadRecords();
+        const newRecord = {
+          id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          weight: Math.round(weight * 100) / 100,
+          date: new Date().toISOString()
+        };
 
-      weightInput.value = '';
-      weightInput.focus();
+        records.unshift(newRecord);
+        records.sort((a, b) => new Date(b.date) - new Date(a.date));
+        renderHistory(records);
+
+        const ok = await saveRecords(records, `Збережено: ${newRecord.weight.toFixed(2)} кг.`);
+        if (ok) {
+          weightInput.value = '';
+          weightInput.focus();
+        }
+      } finally {
+        saveWeightBtn.disabled = false;
+        saveWeightBtn.textContent = prevBtnText;
+      }
     });
 
     exportBtn.addEventListener('click', () => {
@@ -644,7 +661,7 @@
       if (!file) return;
 
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const parsed = JSON.parse(String(reader.result));
           if (!Array.isArray(parsed)) throw new Error('Invalid JSON');
@@ -675,11 +692,11 @@
           });
 
           existing.sort((a, b) => new Date(b.date) - new Date(a.date));
-          saveRecords(
+          renderHistory(existing);
+          await saveRecords(
             existing,
             addedCount > 0 ? `Імпортовано нових записів: ${addedCount}.` : 'Нових унікальних записів не знайдено.'
           );
-          renderHistory(existing);
         } catch {
           showStatus('Помилка: файл має невалідний формат JSON.', 'error');
         }
