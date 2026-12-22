@@ -67,7 +67,10 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/pets') {
-      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+      const headers = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store'
+      };
 
       if (!env.LEOPOLD_DB) {
         return new Response(
@@ -143,23 +146,34 @@ export default {
           );
         }
 
-        const current = await loadPetsFromKv(env.LEOPOLD_DB);
-        const next = current.filter((p) => p && sanitizePetId(p.id) !== petId);
+        try {
+          const current = await loadPetsFromKv(env.LEOPOLD_DB);
+          const existed = current.some((p) => p && sanitizePetId(p.id) === petId);
+          const next = current.filter((p) => p && sanitizePetId(p.id) !== petId);
 
-        await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
-        await env.LEOPOLD_DB.delete(getWeightKvKey(petId));
+          await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
+          await env.LEOPOLD_DB.delete(getWeightKvKey(petId));
 
-        return new Response(
-          JSON.stringify({ ok: true, deletedId: petId, pets: next }),
-          { headers }
-        );
+          return new Response(
+            JSON.stringify({ ok: true, deletedId: petId, existed, pets: next }),
+            { status: existed ? 200 : 404, headers }
+          );
+        } catch {
+          return new Response(
+            JSON.stringify({ error: 'Помилка видалення у базі LEOPOLD_DB' }),
+            { status: 500, headers }
+          );
+        }
       }
 
       return new Response('Method Not Allowed', { status: 405 });
     }
 
     if (url.pathname === '/api/weights') {
-      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+      const headers = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store'
+      };
 
       if (!env.LEOPOLD_DB) {
         return new Response(
