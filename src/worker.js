@@ -2,11 +2,13 @@
 // Обробляє:
 // - /api/pets (GET, POST, DELETE) у Cloudflare KV LEOPOLD_DB за ключем pets:index
 // - /api/weights (GET, POST) у Cloudflare KV LEOPOLD_DB за ключами weights / weights:<pet>
-// - /api/backup (GET) — повний дамп профілів і записів ваги з KV в одному JSON
+// - /api/expenses (GET, POST) у Cloudflare KV LEOPOLD_DB за ключами expenses:<pet>
+// - /api/backup (GET) — повний дамп профілів, записів ваги та витрат з KV в одному JSON
 // - /api/reset-all (POST) — повне очищення всіх ключів у KV через list() + пагінацію
 // - усі інші запити віддає як статику з ./public через env.ASSETS.
 
 const PETS_KV_KEY = 'pets:index';
+const EXPENSE_CATEGORIES = new Set(['food', 'litter', 'vet', 'toys']);
 
 import { saveAndVerifyWeightRecords } from './weight-integrity.js';
 
@@ -21,6 +23,45 @@ function sanitizePetId(rawId) {
 function getWeightKvKey(petId) {
   const normalized = sanitizePetId(petId) || 'leopold';
   return normalized === 'leopold' ? 'weights' : `weights:${normalized}`;
+}
+
+function getExpensesKvKey(petId) {
+  const normalized = sanitizePetId(petId) || 'leopold';
+  return `expenses:${normalized}`;
+}
+
+function normalizeExpenseRecords(rawRecords) {
+  if (!Array.isArray(rawRecords)) return [];
+
+  return rawRecords
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const rawAmount = typeof item.amount === 'string' ? item.amount.replace(',', '.') : item.amount;
+      const amount = Number(rawAmount);
+      const dateStr = String(item.date || '').trim();
+      const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && !Number.isNaN(Date.parse(`${dateStr}T00:00:00Z`));
+
+      if (!Number.isFinite(amount) || amount <= 0 || !isValidDate) {
+        return null;
+      }
+
+      const roundedAmount = Math.round(amount * 100) / 100;
+      const cat = EXPENSE_CATEGORIES.has(item.cat) ? item.cat : 'toys';
+      const note = String(item.note || '').trim().slice(0, 200);
+      const id = item.id ? String(item.id) : `${dateStr}_${roundedAmount.toFixed(2)}_${cat}`;
+
+      return {
+        id,
+        cat,
+        amount: roundedAmount,
+        currency: 'UAH',
+        note,
+        date: dateStr,
+        updatedAt: item.updatedAt ? String(item.updatedAt) : new Date().toISOString()
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 async function loadPetsFromKv(kv) {
@@ -87,11 +128,15 @@ export default {
       const keySet = new Set([PETS_KV_KEY, 'weights', 'weights:leopold', ...allKeys]);
       pets.forEach((pet) => {
         const id = sanitizePetId(pet?.id);
-        if (id) keySet.add(getWeightKvKey(id));
+        if (id) {
+          keySet.add(getWeightKvKey(id));
+          keySet.add(getExpensesKvKey(id));
+        }
       });
 
       const kvDump = {};
       const weights = {};
+      const expenses = {};
       for (const key of keySet) {
         const raw = await env.LEOPOLD_DB.get(key);
         if (raw !== null) {
@@ -104,6 +149,8 @@ export default {
           kvDump[key] = parsedValue;
           if (key === 'weights' || key.startsWith('weights:')) {
             weights[key] = parsedValue;
+          } else if (key.startsWith('expenses:')) {
+            expenses[key] = parsedValue;
           }
         }
       }
@@ -113,10 +160,12 @@ export default {
         keys: {
           petsKey: PETS_KV_KEY,
           allKeys: Object.keys(kvDump),
-          weightKeys: Object.keys(weights)
+          weightKeys: Object.keys(weights),
+          expenseKeys: Object.keys(expenses)
         },
         pets,
         weights,
+        expenses,
         kv: kvDump
       };
 
@@ -146,7 +195,10 @@ export default {
         const seedKeys = [PETS_KV_KEY, 'weights', 'weights:leopold'];
         pets.forEach((pet) => {
           const id = sanitizePetId(pet?.id);
-          if (id) seedKeys.push(getWeightKvKey(id));
+          if (id) {
+            seedKeys.push(getWeightKvKey(id));
+            seedKeys.push(getExpensesKvKey(id));
+          }
         });
 
         const deletedKeysSet = new Set();
@@ -265,10 +317,11 @@ export default {
           await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
 
           // Якщо профіль створюється заново (або явно запрошено resetHistory),
-          // гарантовано очищаємо стару історію ваги, щоб вона не «воскресала».
+          // гарантовано очищаємо стару історію ваги та витрат, щоб вона не «воскресала».
           let historyReset = false;
           if (!existedBefore || pet.resetHistory === true) {
             await env.LEOPOLD_DB.delete(getWeightKvKey(cleanId));
+            await env.LEOPOLD_DB.delete(getExpensesKvKey(cleanId));
             if (cleanId === 'leopold') {
               await env.LEOPOLD_DB.delete('weights:leopold');
             }
@@ -299,11 +352,11 @@ export default {
         try {
           const current = await loadPetsFromKv(env.LEOPOLD_DB);
           const existed = current.some((p) => p && sanitizePetId(p.id) === petId);
-          const next = current.filter((p) => p && sanitizePetId(p.id) !== petId);
-
-          await env.LEOPOLD_DB.put(PETS_KV_KEY, JSON.stringify(next));
-
-          const keysToDelete = new Set([getWeightKvKey(petId), `weights:${petId}`]);
+          const keysToDelete = new Set([
+            getWeightKvKey(petId),
+            `weights:${petId}`,
+            getExpensesKvKey(petId)
+          ]);
           if (petId === 'leopold') {
             keysToDelete.add('weights');
             keysToDelete.add('weights:leopold');
@@ -386,6 +439,88 @@ export default {
         } catch (err) {
           return new Response(
             JSON.stringify({ error: 'Помилка запису у KV', details: String(err?.message || err) }),
+            { status: 500, headers }
+          );
+        }
+      }
+
+      return new Response('Method Not Allowed', { status: 405 });
+    }
+
+    if (url.pathname === '/api/expenses') {
+      const headers = apiHeaders;
+
+      if (!env.LEOPOLD_DB) {
+        return new Response(
+          JSON.stringify({ error: 'Не привʼязано базу LEOPOLD_DB' }),
+          { status: 500, headers }
+        );
+      }
+
+      if (request.method === 'GET') {
+        const petId = sanitizePetId(url.searchParams.get('pet')) || 'leopold';
+        const kvKey = getExpensesKvKey(petId);
+        const raw = await env.LEOPOLD_DB.get(kvKey);
+        if (!raw) {
+          return new Response('[]', { headers });
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          return new Response(JSON.stringify(normalizeExpenseRecords(parsed)), { headers });
+        } catch {
+          return new Response('[]', { headers });
+        }
+      }
+
+      if (request.method === 'POST') {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ error: 'Невалідний JSON' }),
+            { status: 400, headers }
+          );
+        }
+
+        if (!Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ error: 'Очікувався масив витрат' }),
+            { status: 400, headers }
+          );
+        }
+
+        const petId = sanitizePetId(url.searchParams.get('pet')) || 'leopold';
+        const kvKey = getExpensesKvKey(petId);
+
+        try {
+          const normalized = normalizeExpenseRecords(body);
+          await env.LEOPOLD_DB.put(kvKey, JSON.stringify(normalized));
+
+          const verifyRaw = await env.LEOPOLD_DB.get(kvKey);
+          let storedCount = 0;
+          try {
+            const verifyParsed = verifyRaw ? JSON.parse(verifyRaw) : [];
+            storedCount = Array.isArray(verifyParsed) ? verifyParsed.length : 0;
+          } catch {
+            storedCount = 0;
+          }
+
+          const integrityOk = storedCount === normalized.length;
+          return new Response(
+            JSON.stringify({
+              ok: integrityOk,
+              pet: petId,
+              key: kvKey,
+              count: normalized.length,
+              savedCount: storedCount,
+              integrityOk
+            }),
+            { status: integrityOk ? 200 : 500, headers }
+          );
+        } catch (err) {
+          return new Response(
+            JSON.stringify({ error: 'Помилка запису витрат у KV', details: String(err?.message || err) }),
             { status: 500, headers }
           );
         }

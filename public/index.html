@@ -592,7 +592,7 @@
         .filter((pet) => pet.useCloudApi && !deletedSet.has(pet.id))
         .forEach((pet) => {
           if (localStorage.getItem(pet.dirtyKey)) return;
-          fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}`, { cache: 'no-store' })
+          fetch(`${API.weights}?pet=${encodeURIComponent(pet.id)}&_ts=${Date.now()}`, { cache: 'no-store' })
             .then((res) => (res.ok ? res.json() : null))
             .then((remote) => {
               if (!Array.isArray(remote) || localStorage.getItem(pet.dirtyKey)) return;
@@ -606,27 +606,48 @@
         });
     }
 
+    function refreshFromCloud() {
+      fetch(`${API.pets}?_ts=${Date.now()}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(async (remotePets) => {
+          if (!Array.isArray(remotePets)) return;
+          const normalizedRemote = remotePets.map(normalizePet);
+          const merged = await migrateLocalPets(normalizedRemote);
+          const remoteIds = new Set(normalizedRemote.map((p) => p.id));
+          // Якщо профіль існує на сервері, знімаємо локальну мітку видалення, щоб зміни з ПК не блокувались.
+          readDeletedPets().forEach((id) => {
+            if (remoteIds.has(id)) unmarkPetDeleted(id);
+          });
+          const deletedSet = new Set(readDeletedPets());
+          const filtered = merged.filter((p) => !deletedSet.has(p.id));
+          savePetsCache(filtered);
+          renderGrid();
+          syncWeightsForAllPets();
+        })
+        .catch(() => {});
+    }
+
     renderGrid();
     syncWeightsForAllPets();
+    refreshFromCloud();
 
     window.addEventListener('pageshow', () => {
       renderGrid();
       syncWeightsForAllPets();
+      refreshFromCloud();
     });
 
-    fetch(API.pets, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(async (remotePets) => {
-        if (!Array.isArray(remotePets)) return;
-        const normalizedRemote = remotePets.map(normalizePet);
-        const merged = await migrateLocalPets(normalizedRemote);
-        const deletedSet = new Set(readDeletedPets());
-        const filtered = merged.filter((p) => !deletedSet.has(p.id));
-        savePetsCache(filtered);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
         renderGrid();
         syncWeightsForAllPets();
-      })
-      .catch(() => {});
+        refreshFromCloud();
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      refreshFromCloud();
+    });
   </script>
 </body>
 </html>
