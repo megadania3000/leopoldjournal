@@ -1,7 +1,7 @@
 window.Pages = window.Pages || {};
 window.Pages.feed = () => {
   const pet=UI.requirePet();if(!pet)return;
-  let filter='all';
+  let filter=UI.main.querySelector('select[name=filter]')?.value || 'all';
   let outgoingList;
   function animateChange(update) {
     outgoingList?.remove();

@@ -1,7 +1,7 @@
 window.Pages = window.Pages || {};
 window.Pages.plans = () => {
   const pet=UI.requirePet();if(!pet)return;
-  let mode='reminders';
+  let mode=UI.main.querySelector('[data-mode=notes][aria-pressed=true]')?'notes':'reminders';
   const tabs='<div class="segmented plan-tabs">'+[['reminders','Нагадування'],['notes','Нотатки']].map(([key,label])=>'<button data-mode="'+key+'" aria-pressed="'+(mode===key)+'">'+label+'</button>').join('')+'</div>';
   UI.main.innerHTML = UI.heading('Плани й нотатки',pet.name,UI.button('Нагадування','add-plan'))+
     tabs+'<div class="plan-content"></div>';
@@ -83,13 +83,16 @@ window.Pages.plans = () => {
         const completedAt = new Date().toISOString();
         const completed = {...item, completed:true, completedAt};
         if (item.eventType) {
-          completed.eventId = Store.put('events', {petId:pet.id, type:item.eventType,
+          completed.eventId = Store.put('events', {id:'done-'+item.id,petId:pet.id, type:item.eventType,
             date:completedAt, note:item.title+' · виконано нагадування'}).id;
         }
         if (item.repeat && !successor) {
           const next = new Date(Math.max(Date.now(), new Date(item.date+'T12:00:00').getTime()));
           next.setDate(next.getDate()+Number(item.repeat));
-          completed.nextId = Store.put('reminders', {petId:pet.id, title:item.title,
+          // Two devices completing the same occurrence must generate the same successor.
+          const series = item.series || item.id;
+          const occurrence = (item.occurrence || 0) + 1;
+          completed.nextId = Store.put('reminders', {id:series+'_'+occurrence,series,occurrence,petId:pet.id, title:item.title,
             repeat:item.repeat, eventType:item.eventType, date:Store.today(next), completed:false}).id;
         }
         Store.put('reminders', completed);

@@ -25,7 +25,8 @@ window.Appearance = (() => {
     root.dataset.theme = theme;
     document.dispatchEvent(new Event('paws:appearancechange'));
   }
-  function set(next) {
+  function set(next, remote = false) {
+    if (!remote) for (const key of Object.keys(next)) window.PawsSync?.enqueue(key,next[key]);
     settings = { ...settings, ...next };
     try { localStorage.setItem(key, JSON.stringify(settings)); } catch {}
     apply();

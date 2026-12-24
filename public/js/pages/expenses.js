@@ -2,6 +2,8 @@ window.Pages = window.Pages || {};
 window.Pages.expenses = () => {
   const pet=UI.requirePet();if(!pet)return;
   let scope='month',month=Store.today().slice(0,7),year=Store.today().slice(0,4),category=null;
+  const view = UI.main.querySelector('[data-scope]') && UI.main.expenseView;
+  if (view?.id === pet.id) ({scope,month,year,category} = view);
   const cats=Object.entries(UI.categories);
   const monthDate=key=>new Date(key+'-01T12:00:00');
   const monthLabel=key=>monthDate(key).toLocaleDateString('uk-UA',{month:'long',year:'numeric'});
@@ -10,6 +12,7 @@ window.Pages.expenses = () => {
   const scopes = [['month','Місяць'],['year','Рік'],['all','За весь час']];
   const find = selector => main.querySelector(selector);
   function render(direction = 0) {
+    main.expenseView = {id:pet.id,scope,month,year,category};
     const animate = Boolean(find(".expenses-ready")) && !matchMedia('(prefers-reduced-motion: reduce)').matches && Boolean(main.animate);
     const all=UI.sorted(Store.records('expenses'));
     const items=all.filter(x=>scope==='all'||x.date.startsWith(scope==='month'?month:year));
