@@ -1,0 +1,66 @@
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1022;--ink:#f4f6ff;--muted:#f4f6ff99;--surface:#ffffff17;--tile:#b4d5ff12;--edge:#ffffff40;--line:#cee7ff24;--accent:#aac9ff;--good:#a1dbba;--danger:#ff99a7}
+body::before{opacity:0;pointer-events:none;content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 10% 15%,#8fb4d955,transparent 50%),radial-gradient(circle at 95% 40%,#a7a3c44d,transparent 50%),radial-gradient(circle at 25% 85%,#9cc2bd44,transparent 55%)}
+:root[data-style=glass] body::before{opacity:1}
+:root[data-style=glass] .surface{background-color:var(--surface);border:1px solid #ffffff22;box-shadow:var(--shadow)}
+:root[data-style=glass] .app-nav {
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+:root[data-style=minimal]{--bg:#f5f5f7;--ink:#1d1d1f;--muted:#73737b;--surface:#fff;--tile:#f5f5f7;--edge:#e8e8ed;--line:#e8e8ed;--accent:#276c57;--good:#276c57;--danger:#bf3544;--radius:19px;--shadow:none}
+:root[data-style=minimal][data-theme=dark]{--bg:#151619;--ink:#f4f4f7;--muted:#a1a1aa;--surface:#212226;--tile:#292b30;--edge:#3b3c43;--line:#3b3c43;--accent:#93d7bb;--good:#93d7bb;--danger:#ff99a7}
+:root[data-style=minimal] .surface{background-color:var(--surface);border:1px solid var(--line);box-shadow:none}
+
+
+/* Paint the viewport and its overscroll area with the same color. */
+:root { background-color: var(--bg); }
+body { background-color: transparent; }
+.theme-toggle { position: relative; }
+.theme-toggle .icon { position: absolute; }
+:root[data-theme=light] .theme-toggle .sun-icon,
+:root[data-theme=dark] .theme-toggle .moon-icon { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-changing,
+  :root.style-changing {
+    transition: background-color 300ms ease-in-out;
+  }
+  :root.theme-changing .theme-toggle .icon {
+    transition: opacity 300ms ease-in-out, stroke 300ms ease-in-out;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-changing :where(body, body *), :root.theme-changing body::before, :root.theme-changing body *::before, :root.theme-changing body *::after, :root.theme-changing dialog::backdrop {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color;
+    transition-duration: 300ms;
+    transition-timing-function: ease-in-out;
+  }
+}
+/* Keep the glass layers mounted so they can fade in either direction. */
+:where(.surface) { position: relative; }
+.surface {
+  isolation: isolate;
+
+
+}
+.surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 98% 0%, #8caef42b, transparent 72%),
+    linear-gradient(135deg, #ffffff08, transparent 65%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+:root[data-style=glass] .surface::before { opacity: 1; }
+.app-header { border-bottom: 1px solid transparent; }
+:root[data-style=minimal] .app-header { border-bottom-color: var(--line); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.style-changing :where(body, body *), :root.style-changing body::before, :root.style-changing body *::before, :root.style-changing body *::after {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow, border-radius, backdrop-filter, -webkit-backdrop-filter, opacity;
+    transition-duration: 340ms;
+    transition-timing-function: ease-in-out;
+  }
+}

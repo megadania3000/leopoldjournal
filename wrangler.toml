@@ -1,0 +1,14 @@
+name = "paws"
+main = "src/worker.js"
+compatibility_date = "2026-12-24"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+
+# Enable only after creating the Paws KV namespace and adding its ID.
+# [[kv_namespaces]]
+# binding = "PAWS_KV"
+# id = "YOUR_NAMESPACE_ID"
