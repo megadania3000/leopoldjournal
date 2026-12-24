@@ -13,6 +13,11 @@ window.Router = (() => {
   const fromFile = location.protocol === 'file:';
   let current = document.body.dataset.page || 'profile';
   let pendingAdd = false;
+  function scrollToTop() {
+    window.scrollTo(0, 0);
+    const scroll = document.querySelector('.app-scroll');
+    if (scroll) scroll.scrollTop = 0;
+  }
   function render(page = current) {
     current = routes[page] ? page : 'profile';
     document.body.dataset.page = current;
@@ -39,7 +44,7 @@ window.Router = (() => {
     if (managingPets && animate && document.startViewTransition && !pendingAdd) {
       const transition = document.startViewTransition(() => {
         render(page);
-        window.scrollTo(0, 0);
+        scrollToTop();
       });
       profileTransition = transition;
       transition.finished.then(() => {
@@ -69,7 +74,7 @@ window.Router = (() => {
     }
     const changedPet = renderedPet !== Store.active()?.id;
     render(page);
-    window.scrollTo(0, 0);
+    scrollToTop();
     if (animate && changedPet) {
       document.querySelector('.pet-switch')?.animate(
         [{opacity: 0, transform: 'translateY(4px)'}, {opacity: 1, transform: 'none'}],
@@ -122,7 +127,25 @@ window.Router = (() => {
     }
     return add;
   }
+  function setupMobileFade() {
+    const scroll = document.querySelector('.app-scroll');
+    const mobile = matchMedia('(max-width: 699px)');
+    function update() {
+      const remaining = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
+      const visible = mobile.matches && remaining > 2;
+      scroll.classList.toggle('has-bottom-fade', visible);
+      if (visible) scroll.style.setProperty('--fade-length', Math.min(44, remaining + 8)+'px');
+    }
+    scroll.addEventListener('scroll', update, {passive: true});
+    mobile.addEventListener('change', update);
+    window.addEventListener('pageshow', update);
+    const observer = new ResizeObserver(update);
+    observer.observe(scroll);
+    observer.observe(UI.main);
+    update();
+  }
   function start() {
+    setupMobileFade();
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     if (fromFile && current !== 'profile') {
       location.replace('index.html#' + current + (location.hash === '#new' ? '/new' : ''));
@@ -142,7 +165,14 @@ window.Router = (() => {
       });
       fromHash();
     } else {
-      window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+      window.addEventListener('pageshow', scrollToTop);
+      const reveal = event => {
+        if (event.viewTransition || !matchMedia('(min-width: 700px) and (prefers-reduced-motion: no-preference)').matches) return;
+        if (document.referrer && new URL(document.referrer).origin === location.origin) {
+          UI.main.animate?.([{opacity: 0}, {opacity: 1}], {duration: 300, easing: 'ease-in-out'});
+        }
+      };
+      window.addEventListener('onpagereveal' in window ? 'pagereveal' : 'pageshow', reveal);
       pendingAdd = current === 'pets' && location.hash === '#new';
       render();
     }

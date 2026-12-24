@@ -69,3 +69,52 @@
   .pet-switch:active, .pet-menu button:active { transform: none; }
 }
 ::view-transition { pointer-events: none; }
+
+.app-scroll { display: contents; }
+
+@media (max-width: 699px) {
+  body { min-height: 0; overflow: hidden; }
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+    padding: 0 0 calc(env(safe-area-inset-bottom) + 10px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+  .app-scroll {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 17px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: calc(env(safe-area-inset-top) + 18px) 16px 12px;
+  }
+  .app-scroll.has-bottom-fade {
+    --edge-mask: linear-gradient(to top, transparent 0, black var(--fade-length, 44px));
+    -webkit-mask-image: var(--edge-mask);
+    mask-image: var(--edge-mask);
+  }
+  .app-nav {
+    position: relative;
+    inset: auto;
+    margin-inline: 12px;
+  }
+}
+@media (max-width: 359px) {
+  .app-scroll { padding-inline: 10px; }
+}
+/* Desktop pages have different heights. Keep each snapshot at its own size. */
+@media (min-width: 700px) and (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(page-content) { animation-name: none; }
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content) {
+    height: auto;
+    animation-duration: 300ms;
+    animation-timing-function: ease-in-out;
+  }
+  ::view-transition-old(page-content) { animation-name: fade-out; }
+  ::view-transition-new(page-content) { animation-name: desktop-fade-in; }
+}
+@keyframes desktop-fade-in { from { opacity: 0; } }

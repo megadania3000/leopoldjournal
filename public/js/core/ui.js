@@ -66,7 +66,8 @@ window.UI = (() => {
      document.getElementById('app-nav').className='app-nav surface';
     document.getElementById('app-nav').innerHTML = nav.map(([page,url,ico,label]) => {
       const active = document.body.dataset.page === page;
-      return '<a class="nav-link" href="'+url+'" '+(active?'aria-current="page"':'')+'>'+
+      const href = location.protocol === 'file:' ? url : page === 'profile' ? '/' : '/'+page;
+      return '<a class="nav-link" href="'+href+'" '+(active?'aria-current="page"':'')+'>'+
         (active?'<span class="nav-indicator" aria-hidden="true"></span>':'')+
         icon(ico)+'<span>'+label+'</span></a>';
     }).join('');
