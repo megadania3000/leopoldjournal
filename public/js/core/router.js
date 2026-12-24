@@ -152,48 +152,21 @@ window.Router = (() => {
     observer.observe(UI.main);
     update();
   }
-  function setupDesktopNavigation() {
+  function setupHostedNavigation() {
     const desktop = matchMedia('(min-width: 700px) and (prefers-reduced-motion: no-preference)');
-    const key = 'paws-desktop-transition';
-    let leaving;
-    let destination;
-    document.getElementById('app-nav').addEventListener('click', event => {
-      const link = event.target.closest('a.nav-link');
-      if (!link || !desktop.matches || !UI.main.animate || event.defaultPrevented ||
-          event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (link.href === location.href && !leaving) return;
-      destination = link.href;
-      if (leaving) return;
-      leaving = UI.main.animate([{opacity: 1}, {opacity: .12}], {
-        duration: 180, easing: 'ease-in', fill: 'forwards'
-      });
-      leaving.onfinish = () => {
-        try { sessionStorage.setItem(key, destination); } catch {}
-        location.assign(destination);
-      };
-    });
-    window.addEventListener('pageswap', event => {
-      if (desktop.matches) event.viewTransition?.skipTransition();
-    });
+    const fromSite = document.referrer.startsWith(location.origin+'/');
+    const root = document.documentElement;
+    if (desktop.matches && fromSite) root.classList.add('desktop-entrance');
     window.addEventListener('pagereveal', event => {
-      if (!event.viewTransition && matchMedia('(max-width: 699px) and (prefers-reduced-motion: no-preference)').matches &&
-          document.referrer.startsWith(location.origin+'/')) {
+      if (event.viewTransition) {
+        root.classList.remove('desktop-entrance');
+      } else if (!desktop.matches && fromSite &&
+          matchMedia('(max-width: 699px) and (prefers-reduced-motion: no-preference)').matches) {
         document.querySelector('.app-scroll').animate?.([{opacity: 0}, {opacity: 1}], {duration: 260, easing: 'ease-out'});
       }
-      if (desktop.matches) event.viewTransition?.skipTransition();
     });
-    window.addEventListener('pageshow', event => {
-      leaving?.cancel();
-      leaving = null;
-      let incoming = false;
-      try {
-        incoming = sessionStorage.getItem(key) === location.href;
-        sessionStorage.removeItem(key);
-      } catch {}
-      if (desktop.matches && (incoming || event.persisted || document.referrer.startsWith(location.origin+'/'))) {
-        UI.main.animate?.([{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'ease-out'});
-      }
+    UI.main.addEventListener('animationend', event => {
+      if (event.animationName === 'desktop-enter') root.classList.remove('desktop-entrance');
     });
   }
   function start() {
@@ -218,8 +191,8 @@ window.Router = (() => {
       fromHash();
     } else {
       window.addEventListener('pageshow', scrollToTop);
-      setupDesktopNavigation();
-            pendingAdd = current === 'pets' && location.hash === '#new';
+      setupHostedNavigation();
+      pendingAdd = current === 'pets' && location.hash === '#new';
       render();
     }
   }
