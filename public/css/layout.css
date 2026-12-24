@@ -22,7 +22,7 @@
 .pet-menu .right{display:flex;align-items:center}
 @media(max-width:480px){.header-actions{gap:5px}.app-header{gap:8px}.header-actions .square{width:36px;height:36px;border-radius:12px}.header-actions .square .icon{width:19px;height:19px}.pet-switch{max-width:112px;padding:5px 7px;gap:5px}.pet-switch .avatar{width:27px;height:27px;font-size:17px}.brand{gap:6px;font-size:23px}.brand img{width:29px;height:29px}}
 @media(max-width:359px){.pet-switch{max-width:96px}.header-actions .square{width:33px;height:33px}.brand{font-size:21px}.brand img{width:25px;height:25px}}
-@view-transition{navigation:auto}::view-transition-old(app-header),::view-transition-new(app-header),::view-transition-old(app-nav),::view-transition-new(app-nav){animation:none}::view-transition-old(page-content){animation:260ms ease-in-out both fade-out}::view-transition-new(page-content){animation:260ms ease-in-out both fade-in}@keyframes fade-out{to{opacity:0}}@keyframes fade-in{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important}::view-transition-group(*){animation-duration:0s!important}}
+@media (max-width:699px){@view-transition{navigation:auto}}::view-transition-old(app-header),::view-transition-new(app-header),::view-transition-old(app-nav),::view-transition-new(app-nav){animation:none}::view-transition-old(page-content){animation:260ms ease-in-out both fade-out}::view-transition-new(page-content){animation:260ms ease-in-out both fade-in}@keyframes fade-out{to{opacity:0}}@keyframes fade-in{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important}::view-transition-group(*){animation-duration:0s!important}}
 
 .pet-switch {
   transition: transform 160ms ease-out, background-color 180ms ease-out;
@@ -118,13 +118,12 @@
   ::view-transition-new(page-content) { animation-name: mobile-content-in; }
 }
 @keyframes mobile-content-in { from { opacity: 0; } }
-/* Capture the desktop viewport as one stable rectangle across HTML documents. */
+/* Only hosted desktop navigation waits for the destination to paint. */
 @media (min-width: 700px) and (prefers-reduced-motion: no-preference) {
-  .app-shell .main, .app-shell .app-header, .app-shell .app-nav,
-  .app-shell .nav-indicator { view-transition-name: none; }
-  ::view-transition-group(root) { animation-name: none; }
-  ::view-transition-old(root) { animation: 360ms ease-in-out both fade-out; }
-  ::view-transition-new(root) { animation: 360ms ease-in-out both desktop-enter; }
-  .desktop-entrance .main { animation: 320ms ease-out both desktop-enter; }
+  .app-shell .main { transition: opacity 340ms ease-out; }
+  .desktop-pending .app-shell .main { opacity: 0; transition: none; }
+  .desktop-leaving .app-shell .main { opacity: 0; transition: opacity 190ms ease-in; }
 }
-@keyframes desktop-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 700px) and (prefers-reduced-motion: no-preference) {
+  .desktop-pending .nav-indicator { visibility: hidden; }
+}

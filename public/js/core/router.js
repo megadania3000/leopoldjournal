@@ -156,17 +156,68 @@ window.Router = (() => {
     const desktop = matchMedia('(min-width: 700px) and (prefers-reduced-motion: no-preference)');
     const fromSite = document.referrer.startsWith(location.origin+'/');
     const root = document.documentElement;
-    if (desktop.matches && fromSite) root.classList.add('desktop-entrance');
+    const marker = 'paws:desktop-navigation';
+    let target, previous;
+    try {
+      [target, previous] = (sessionStorage.getItem(marker) || '').split(':');
+      sessionStorage.removeItem(marker);
+    } catch { /* Referrer still works without storage. */ }
+
+    // Keep the first frame hidden until the new document can actually paint.
+    let leaving = false;
+    if (desktop.matches && (target === current || fromSite)) {
+      root.classList.add('desktop-pending');
+    }
+    window.addEventListener('pageshow', event => {
+      leaving = false;
+      root.classList.remove('desktop-leaving');
+      if (event.persisted && desktop.matches) root.classList.add('desktop-pending');
+      if (!root.classList.contains('desktop-pending')) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (leaving) return;
+        root.classList.remove('desktop-pending');
+        if (!desktop.matches || target !== current || !previous || event.persisted) return;
+        const links = [...document.querySelectorAll('.app-nav a.nav-link')];
+        const old = links.find(link => link.pathname === (previous === 'profile' ? '/' : '/' + previous));
+        const active = document.querySelector('.nav-link[aria-current="page"]');
+        if (old && active) {
+          const dy = old.getBoundingClientRect().top - active.getBoundingClientRect().top;
+          active.querySelector('.nav-indicator')?.animate?.(
+            [{transform: 'translateY(' + dy + 'px)'}, {transform: 'none'}],
+            {duration: 300, easing: 'ease-out'}
+          );
+        }
+      }));
+    });
+
+    document.addEventListener('click', async event => {
+      if (!desktop.matches || event.defaultPrevented || event.button !== 0 ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest('.app-nav a.nav-link');
+      if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return;
+      const page = link.pathname.replace(/^\/|\/$/g, '') || 'profile';
+      if (!Object.hasOwn(routes, page) || page === current) return;
+      event.preventDefault();
+      if (leaving) return;
+      leaving = true;
+      root.classList.add('desktop-leaving');
+      root.classList.remove('desktop-pending');
+      const fade = UI.main.getAnimations?.().find(a => a.transitionProperty === 'opacity');
+      if (fade) await fade.finished.catch(() => {});
+      try { sessionStorage.setItem(marker, page + ':' + current); } catch { /* Optional. */ }
+      location.assign(link.href);
+      // Restore the old page if navigation fails or the user stops loading.
+      setTimeout(() => {
+        leaving = false;
+        root.classList.remove('desktop-leaving');
+      }, 4000);
+    });
+
     window.addEventListener('pagereveal', event => {
-      if (event.viewTransition) {
-        root.classList.remove('desktop-entrance');
-      } else if (!desktop.matches && fromSite &&
+      if (!event.viewTransition && fromSite &&
           matchMedia('(max-width: 699px) and (prefers-reduced-motion: no-preference)').matches) {
         document.querySelector('.app-scroll').animate?.([{opacity: 0}, {opacity: 1}], {duration: 260, easing: 'ease-out'});
       }
-    });
-    UI.main.addEventListener('animationend', event => {
-      if (event.animationName === 'desktop-enter') root.classList.remove('desktop-entrance');
     });
   }
   function start() {
