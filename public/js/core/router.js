@@ -25,6 +25,7 @@ window.Router = (() => {
     renderedPet = Store.active()?.id;
     UI.header();
     window.Pages[current]();
+    updateMobileFade?.();
   }
   let outgoing, profileTransition;
   let renderedPet = Store.active()?.id;
@@ -65,6 +66,10 @@ window.Router = (() => {
       });
       old.append(...UI.main.childNodes);
       old.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+      if (matchMedia('(max-width: 699px)').matches) {
+        const viewport = document.querySelector('.app-scroll').getBoundingClientRect();
+        old.style.clipPath = 'inset(0 0 '+Math.max(0, bounds.bottom-viewport.bottom)+'px 0)';
+      }
       document.body.append(old);
       old.animate([{opacity: 1}, {opacity: 0}], {duration: 260, easing: 'ease-in-out'})
         .onfinish = () => {
@@ -127,6 +132,7 @@ window.Router = (() => {
     }
     return add;
   }
+  let updateMobileFade;
   function setupMobileFade() {
     const scroll = document.querySelector('.app-scroll');
     const mobile = matchMedia('(max-width: 699px)');
@@ -136,13 +142,59 @@ window.Router = (() => {
       scroll.classList.toggle('has-bottom-fade', visible);
       if (visible) scroll.style.setProperty('--fade-length', Math.min(44, remaining + 8)+'px');
     }
+    updateMobileFade = update;
     scroll.addEventListener('scroll', update, {passive: true});
     mobile.addEventListener('change', update);
     window.addEventListener('pageshow', update);
+    window.addEventListener('pagereveal', update);
     const observer = new ResizeObserver(update);
     observer.observe(scroll);
     observer.observe(UI.main);
     update();
+  }
+  function setupDesktopNavigation() {
+    const desktop = matchMedia('(min-width: 700px) and (prefers-reduced-motion: no-preference)');
+    const key = 'paws-desktop-transition';
+    let leaving;
+    let destination;
+    document.getElementById('app-nav').addEventListener('click', event => {
+      const link = event.target.closest('a.nav-link');
+      if (!link || !desktop.matches || !UI.main.animate || event.defaultPrevented ||
+          event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (link.href === location.href && !leaving) return;
+      destination = link.href;
+      if (leaving) return;
+      leaving = UI.main.animate([{opacity: 1}, {opacity: .12}], {
+        duration: 180, easing: 'ease-in', fill: 'forwards'
+      });
+      leaving.onfinish = () => {
+        try { sessionStorage.setItem(key, destination); } catch {}
+        location.assign(destination);
+      };
+    });
+    window.addEventListener('pageswap', event => {
+      if (desktop.matches) event.viewTransition?.skipTransition();
+    });
+    window.addEventListener('pagereveal', event => {
+      if (!event.viewTransition && matchMedia('(max-width: 699px) and (prefers-reduced-motion: no-preference)').matches &&
+          document.referrer.startsWith(location.origin+'/')) {
+        document.querySelector('.app-scroll').animate?.([{opacity: 0}, {opacity: 1}], {duration: 260, easing: 'ease-out'});
+      }
+      if (desktop.matches) event.viewTransition?.skipTransition();
+    });
+    window.addEventListener('pageshow', event => {
+      leaving?.cancel();
+      leaving = null;
+      let incoming = false;
+      try {
+        incoming = sessionStorage.getItem(key) === location.href;
+        sessionStorage.removeItem(key);
+      } catch {}
+      if (desktop.matches && (incoming || event.persisted || document.referrer.startsWith(location.origin+'/'))) {
+        UI.main.animate?.([{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'ease-out'});
+      }
+    });
   }
   function start() {
     setupMobileFade();
@@ -166,14 +218,8 @@ window.Router = (() => {
       fromHash();
     } else {
       window.addEventListener('pageshow', scrollToTop);
-      const reveal = event => {
-        if (event.viewTransition || !matchMedia('(min-width: 700px) and (prefers-reduced-motion: no-preference)').matches) return;
-        if (document.referrer && new URL(document.referrer).origin === location.origin) {
-          UI.main.animate?.([{opacity: 0}, {opacity: 1}], {duration: 300, easing: 'ease-in-out'});
-        }
-      };
-      window.addEventListener('onpagereveal' in window ? 'pagereveal' : 'pageshow', reveal);
-      pendingAdd = current === 'pets' && location.hash === '#new';
+      setupDesktopNavigation();
+            pendingAdd = current === 'pets' && location.hash === '#new';
       render();
     }
   }
